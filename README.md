@@ -30,5 +30,11 @@ Create a fine-grained GitHub token with only Account permissions, Gists: Read an
 3. App: Progress, Load .json file (or paste). With sync on, your other devices receive it automatically.
 4. Occasionally ask for a rebuilt app so lessons are baked in, then re-upload `pwa/index.html` and `pwa/sw.js`.
 
+## Notes while you work
+Every hands-on task has its own notes box directly underneath it, followed by general notes for the session. Everything saves automatically and syncs with your progress. Each session becomes one Markdown file, `session-004.md`, with your task notes, general notes and quiz answers (reference answers only for questions you answered).
+- On the session page: Copy as .md or Download .md. On the Progress tab: Download all notes (one file).
+- Optional: push the files to a GitHub notes repo (Progress, Session notes files). Use a private repo and a fine-grained token limited to that repo with Contents read and write. Files go into one flat folder, `notes/session-NNN.md`, and are pushed when you complete a session or press Push. They are generated from the app each time, so edit notes in the app, not on GitHub. Keep your own code (Dockerfiles, scripts) in a separate folder.
+- The notes token is stored separately from your sync token and is never included in backups.
+
 ## Reviewing
 Review tab: everything you did, with your answers beside the references. Search covers lessons, your notes and your answers.
