@@ -1,0 +1,4243 @@
+{
+ "meta": {
+  "version": 3,
+  "course": "DevOps / Platform Engineering: 6-month plan",
+  "startDate": "2026-12-02",
+  "themes": {
+   "1": "Linux + networking via Docker, Docker basics",
+   "2": "Python automation, Docker depth, Compose, REST, capstone start",
+   "3": "Kubernetes fundamentals on kind",
+   "4": "Kubernetes administration (CKA-aligned)",
+   "5": "K8s troubleshooting, Grafana, Terraform/AWS, Jenkins, Ansible",
+   "6": "Capstone, CKA mocks, interview prep"
+  },
+  "generated": "2026-12-02",
+  "note": "Master lesson database, appended each week. Sessions with authored=false are outlines. Weekly batches are JSON arrays of session objects in the same schema and can be loaded in the app (Progress tab) or synced via the Gist."
+ },
+ "diagnostic": {
+  "id": "diag",
+  "title": "Diagnostic assessment: Python, Linux, networking, Docker",
+  "intro": "Answer from memory. No searching, no running code. A wrong answer is useful data, not a failure: it tells us exactly where to start. Multiple-choice questions are scored for you. For written questions, write your answer first, then reveal the reference answer and tick the points you genuinely covered. Be honest, since the score only helps you if it is. When you finish, use 'Copy for Claude' and paste the result into our chat for a proper review.",
+  "questions": [
+   {
+    "id": "d1",
+    "type": "mc",
+    "area": "Python",
+    "prompt": "What does this print?",
+    "options": [
+     "[2]",
+     "[1, 2]",
+     "TypeError",
+     "[]"
+    ],
+    "answer": 1,
+    "explain": "A default argument is evaluated once, when the function is defined, so the same list is shared across calls. The usual fix is `bucket=None` and then `if bucket is None: bucket = []`.",
+    "code": "def add(item, bucket=[]):\n    bucket.append(item)\n    return bucket\n\nadd(1)\nprint(add(2))"
+   },
+   {
+    "id": "d2",
+    "type": "mc",
+    "area": "Python",
+    "prompt": "A script receives a filename from a user and must show that file's contents using the `cat` command. Which call is safest?",
+    "options": [
+     "os.system(\"cat \" + name)",
+     "subprocess.run(f\"cat {name}\", shell=True)",
+     "subprocess.run([\"cat\", name], check=True, timeout=10)",
+     "eval(\"cat \" + name)"
+    ],
+    "answer": 2,
+    "explain": "Passing a list avoids the shell, so a name like `x; rm -rf ~` is just a weird filename, not a command. `check=True` raises on failure and `timeout` stops it hanging. (In real code you would simply read the file in Python.)"
+   },
+   {
+    "id": "d3",
+    "type": "text",
+    "area": "Python",
+    "prompt": "A teammate wrote `try: deploy()` followed by `except: pass`. List at least three problems and say what you would write instead.",
+    "keyPoints": [
+     "A bare except also catches KeyboardInterrupt and SystemExit",
+     "Errors are swallowed, so failures become silent and the deploy looks successful",
+     "Nothing is logged, so there is no context for debugging",
+     "It cannot tell retryable errors from fatal ones",
+     "Better: catch specific exceptions, log with context, then retry, re-raise or exit non-zero"
+    ],
+    "modelAnswer": "Problems: (1) bare `except:` catches even Ctrl+C and sys.exit; (2) `pass` hides the failure, so callers and CI think it worked; (3) nothing is logged; (4) every error is treated alike. Better: `try: deploy() except DeployError as exc: logger.error('deploy failed: %s', exc); raise` or return a non-zero exit code. Catch only what you can handle."
+   },
+   {
+    "id": "d4",
+    "type": "text",
+    "area": "Python",
+    "prompt": "Describe (or write) a function that reads `config.json` and returns the integer value of `replicas`. Which failure cases must it handle, and what would each error message say?",
+    "keyPoints": [
+     "File missing, with the path in the message",
+     "Invalid JSON, with the parse error location",
+     "Key `replicas` missing",
+     "Value not an integer or not positive",
+     "Messages say what was expected and where, not just 'error'"
+    ],
+    "modelAnswer": "def read_replicas(path):\n    try:\n        with open(path) as f: data = json.load(f)\n    except FileNotFoundError: raise ConfigError(f'{path}: file not found')\n    except json.JSONDecodeError as e: raise ConfigError(f'{path}: invalid JSON at line {e.lineno}')\n    if 'replicas' not in data: raise ConfigError(f\"{path}: missing key 'replicas'\")\n    n = data['replicas']\n    if not isinstance(n, int) or isinstance(n, bool) or n < 1: raise ConfigError(f\"{path}: 'replicas' must be a positive integer, got {n!r}\")\n    return n"
+   },
+   {
+    "id": "d5",
+    "type": "mc",
+    "area": "Linux",
+    "prompt": "Which signal can a process NOT catch, block or ignore?",
+    "options": [
+     "SIGTERM",
+     "SIGINT",
+     "SIGKILL",
+     "SIGHUP"
+    ],
+    "answer": 2,
+    "explain": "SIGKILL (9) is handled by the kernel, so the process never gets to clean up. SIGTERM is the polite request. That is why `docker stop` sends SIGTERM first and SIGKILL only after a grace period."
+   },
+   {
+    "id": "d6",
+    "type": "mc",
+    "area": "Linux",
+    "prompt": "What does `chmod 640 report.txt` set?",
+    "options": [
+     "Owner read and write, group read, others nothing",
+     "Owner read only, group read and write, others execute",
+     "Everyone can read, only the owner can write",
+     "Owner full access, group read and write, others read"
+    ],
+    "answer": 0,
+    "explain": "Each digit is read(4) + write(2) + execute(1). 6 = rw- for the owner, 4 = r-- for the group, 0 = --- for others."
+   },
+   {
+    "id": "d7",
+    "type": "mc",
+    "area": "Linux",
+    "prompt": "`df -h` says `/` is 100% full, but `du` adds up to only a fraction of that. What is the most likely cause?",
+    "options": [
+     "A deleted file is still held open by a running process",
+     "du cannot read network filesystems",
+     "The disk is faster than du expects",
+     "A zombie process is using swap"
+    ],
+    "answer": 0,
+    "explain": "When a file is deleted while a process still has it open, the space is not released until the process closes it or exits. `lsof +L1` finds these. Also worth checking: `df -i` for inode exhaustion."
+   },
+   {
+    "id": "d8",
+    "type": "text",
+    "area": "Linux",
+    "prompt": "A Linux host is at 100% disk. Walk through how you would find out what is using the space and fix it safely.",
+    "keyPoints": [
+     "df -h to find which filesystem is full",
+     "du -xh --max-depth=1 and drill down to the biggest directories",
+     "Check inodes with df -i",
+     "Check deleted-but-open files with lsof +L1",
+     "Look at logs, Docker data and temp files, and clean up deliberately, not blindly",
+     "Prevent recurrence: log rotation and disk alerts"
+    ],
+    "modelAnswer": "1) `df -h` and `df -i` to see which filesystem is full of space or inodes. 2) `du -xh --max-depth=1 /var | sort -h` and repeat on the biggest directory. 3) Check `lsof +L1` for deleted-but-open files. 4) Typical culprits: unrotated logs, Docker images and volumes, core dumps, temp files. 5) Free space deliberately (rotate or truncate logs, prune what is safe) and restart the process holding deleted files if needed. 6) Add log rotation and a disk-usage alert."
+   },
+   {
+    "id": "d9",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "Which network contains the address 10.0.3.25?",
+    "options": [
+     "10.0.0.0/22",
+     "10.0.4.0/22",
+     "10.0.3.0/30",
+     "10.0.2.0/24"
+    ],
+    "answer": 0,
+    "explain": "A /22 holds 1024 addresses: 10.0.0.0 to 10.0.3.255, so it includes 10.0.3.25. 10.0.4.0/22 starts at 10.0.4.0, 10.0.3.0/30 covers only .0 to .3, and 10.0.2.0/24 covers only 10.0.2.x."
+   },
+   {
+    "id": "d10",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "A web service inside a container listens on 127.0.0.1:8080. You run it with `-p 8080:8080` and run `curl localhost:8080` on your Mac. What happens?",
+    "options": [
+     "It works normally",
+     "It fails, because the service only listens on the container's own loopback",
+     "It fails, because port 8080 is reserved",
+     "It works only on Linux hosts"
+    ],
+    "answer": 1,
+    "explain": "Published ports forward traffic to the container's network interface, not to its loopback. A service bound to 127.0.0.1 inside the container cannot be reached from outside it. The fix is to bind to 0.0.0.0."
+   },
+   {
+    "id": "d11",
+    "type": "text",
+    "area": "Networking",
+    "prompt": "Describe what happens, step by step, from running `curl http://api.example.com/health` until you see the response.",
+    "keyPoints": [
+     "DNS lookup turns the name into an IP",
+     "Routing decides whether to send directly or via the default gateway",
+     "TCP three-way handshake",
+     "HTTP request is sent and the server responds with a status and body",
+     "For HTTPS there is also a TLS handshake before the request"
+    ],
+    "modelAnswer": "1) The resolver looks up `api.example.com` (cache, /etc/resolv.conf, DNS server) and gets an IP. 2) The kernel checks the routing table: same subnet means direct, otherwise via the default gateway. 3) TCP handshake (SYN, SYN-ACK, ACK) to port 80. 4) curl sends `GET /health` with a Host header. 5) The server replies with a status line, headers and body. 6) The connection closes or is kept alive. For HTTPS, a TLS handshake happens between steps 3 and 4."
+   },
+   {
+    "id": "d12",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "Which statement about TCP and UDP is correct?",
+    "options": [
+     "UDP guarantees delivery and ordering; TCP does not",
+     "TCP sets up a connection and retransmits lost data; UDP sends datagrams with no delivery guarantee",
+     "Both require a three-way handshake",
+     "TCP is only used for DNS"
+    ],
+    "answer": 1,
+    "explain": "TCP gives a reliable, ordered stream using a handshake and retransmission. UDP is connectionless and lightweight, which suits DNS queries, streaming and metrics where speed matters more than perfect delivery."
+   },
+   {
+    "id": "d13",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "What is the difference between a Docker image and a container?",
+    "options": [
+     "They are the same thing with different names",
+     "A container is a recipe; an image is a running process",
+     "An image is a read-only template; a container is a running or stopped instance of it with a writable layer",
+     "An image runs on the host; a container runs in the cloud"
+    ],
+    "answer": 2,
+    "explain": "One image can start many containers. The image never changes; each container adds its own thin writable layer on top."
+   },
+   {
+    "id": "d14",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "You run `docker run -d myapp` and the container is gone from `docker ps` a second later. What is the best first command?",
+    "options": [
+     "Reinstall Docker",
+     "docker logs <container> (after docker ps -a to find it)",
+     "docker network prune",
+     "Restart the Mac"
+    ],
+    "answer": 1,
+    "explain": "A stopped container is still listed by `docker ps -a`. Its logs and exit code usually explain the failure, for example a crash, a bad command, or a main process that simply finished."
+   },
+   {
+    "id": "d15",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "Why does the order of instructions in a Dockerfile matter for build speed?",
+    "keyPoints": [
+     "Each instruction creates a layer that is cached",
+     "Changing one layer invalidates every layer after it",
+     "Put rarely changing steps first, such as installing dependencies",
+     "Put frequently changing steps last, such as copying source code",
+     "Example: copy requirements.txt and install before copying the app code"
+    ],
+    "modelAnswer": "Docker caches each layer. When an instruction or the files it uses change, that layer and every later layer are rebuilt. So put slow, stable steps (base image, dependency install) first and fast-changing steps (copying your source) last. For Python: `COPY requirements.txt .`, `RUN pip install -r requirements.txt`, then `COPY . .`."
+   },
+   {
+    "id": "d16",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "What does `docker stop` do by default?",
+    "options": [
+     "Sends SIGKILL immediately",
+     "Sends SIGTERM, then SIGKILL after a grace period (10 seconds by default)",
+     "Sends SIGINT and waits forever",
+     "Pauses the container without signalling it"
+    ],
+    "answer": 1,
+    "explain": "This is why apps should handle SIGTERM for a graceful shutdown. If your process ignores it, you wait 10 seconds and then it is killed. Also, only PID 1 receives the signal, which matters for shell-wrapped commands."
+   }
+  ]
+ },
+ "sessions": [
+  {
+   "id": 1,
+   "month": 1,
+   "title": "What Docker Actually Does (containers vs VMs, namespaces, cgroups)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Docker Zero to Hero playlist (start with the first video)",
+     "channel": "Abhishek Veeramalla",
+     "url": "https://www.youtube.com/watch?v=7JZP345yVjw&list=PLdpzxOOAlwvLjb0vTD9BXLOwwLD_GWCmC",
+     "verified": true
+    },
+    {
+     "title": "Learning Docker // Getting started! (36 min)",
+     "channel": "Christian Lempa",
+     "url": "https://www.youtube.com/watch?v=Nm1tfmZDqo8",
+     "verified": true
+    },
+    {
+     "title": "EVERYONE needs to learn Docker! (16 min)",
+     "channel": "TechHut",
+     "url": "https://www.youtube.com/watch?v=q8MRqdqeh8U",
+     "verified": true
+    },
+    {
+     "title": "Docker Tutorial for Beginners [FULL COURSE in 3 Hours]",
+     "channel": "TechWorld with Nana",
+     "url": "https://www.youtube.com/results?search_query=TechWorld+with+Nana+Docker+Tutorial+for+Beginners+full+course",
+     "verified": false
+    }
+   ],
+   "lesson": {
+    "objective": "Explain what a container really is, and prove it with your own commands.",
+    "explain": [
+     "Think of a virtual machine as a whole separate house with its own plumbing and wiring. A container is an apartment in one big building. Each apartment has its own door and its own view, and rules limit how much electricity it can use. All apartments share the building's plumbing, which is the host's Linux kernel.",
+     "Technically, a container is just a normal Linux process with two restrictions. **Namespaces** control what the process can see (its own process list, hostname, network and filesystem view). **Cgroups** control what it can use (memory, CPU, number of processes).",
+     "Consequences: a container lives exactly as long as its main process. Containers share the host kernel, so isolation is weaker than a VM. An image is the recipe; a container is the running thing made from it.",
+     "On your Mac there is one extra layer: containers need a Linux kernel, and macOS is not Linux. Docker Desktop quietly runs a small Linux VM and starts your containers inside it. So the 'host kernel' your containers share is that VM's kernel, and because you have an M3, your containers are arm64 by default."
+    ],
+    "diagram": "VIRTUAL MACHINES                       CONTAINERS\n+-------+ +-------+ +-------+          +-------+ +-------+ +-------+\n| App A | | App B | | App C |          | App A | | App B | | App C |\n| Libs  | | Libs  | | Libs  |          | Libs  | | Libs  | | Libs  |\n| Guest | | Guest | | Guest |          +-------+ +-------+ +-------+\n|  OS   | |  OS   | |  OS   |          +---------------------------+\n+-------+ +-------+ +-------+          |  Container runtime        |\n+---------------------------+          +---------------------------+\n|        Hypervisor         |          |  ONE shared Linux kernel  |\n+---------------------------+          +---------------------------+\n|        Host hardware      |          |       Host hardware       |\n+---------------------------+          +---------------------------+\n 3 kernels, boots in minutes            1 kernel, starts in ~1 second\n\n        a normal Linux process\n               |\n   +-----------+-----------+\n   |                       |\nNAMESPACES              CGROUPS\n\"what you can SEE\"      \"what you can USE\"\n - own process list      - max memory\n - own hostname          - max CPU\n - own network           - max processes\n - own filesystem view\n\n On a Mac:  macOS -> Docker Desktop -> small Linux VM -> your containers",
+    "realWork": "\"Works on this host, fails on that host\" problems usually come from different libraries, tools or OS versions. A container ships those with the app, so a test environment behaves the same everywhere. It is also why test hosts can be reset to a known state in seconds.",
+    "tasks": [
+     "Check your Docker version and write it down (yours was 29.6.2).",
+     "PREDICT FIRST, in writing: if you start an Alpine Linux container and run `ps` inside it, how many processes will you see, and why?",
+     "Start that container interactively, run `ps`, and compare with your prediction.",
+     "In a second terminal, find the same process from the Docker side (look at `docker ps` and `docker top`). Is it the same process or a copy?",
+     "Compare hostname and kernel version (`uname -r`) inside the container with your Mac. Predict first. Also check `uname -m` and note the architecture.",
+     "Start a container in the background running `sleep 60`. Confirm it is running, then stop it early. What does its status become, and why?",
+     "Run something that finishes in one second. Does the container keep running? Why not?",
+     "Clean up everything you created and prove it is gone."
+    ],
+    "expected": "Inside the container you see very few processes, and the main one has PID 1. From the Docker side the same process is listed under a different, larger ID. The kernel is Linux (not Darwin) and architecture is aarch64. A container whose main process exits goes to 'Exited'.",
+    "failureModes": [
+     "Docker Desktop is not running (the docker command cannot connect to the daemon)",
+     "Forgetting -it for an interactive shell",
+     "Container name conflicts from leftovers of an earlier attempt",
+     "Assuming `uname -r` shows your Mac's kernel"
+    ],
+    "troubleshooting": [
+     "If a container exits instantly, what is the first command you run, and what does it tell you?",
+     "How would you prove that a container is just a process, not a machine?"
+    ],
+    "completion": [
+     "Every prediction is written next to the actual result",
+     "Every difference is explained in your own words",
+     "Cleanup is verified",
+     "notes.md is committed under week1/session1/ in your learning repo"
+    ],
+    "cleanup": [
+     "docker ps -a",
+     "docker container prune",
+     "docker ps -a   # should show none of yours"
+    ],
+    "evidence": "week1/session1/notes.md with predictions, actual results and your explanations"
+   },
+   "quiz": [
+    {
+     "id": "s1q1",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Which two Linux kernel features create the 'container' illusion?",
+     "options": [
+      "Namespaces (what a process can see) and cgroups (what it can use)",
+      "Hypervisors and virtual disks",
+      "chroot and SELinux only",
+      "iptables and systemd"
+     ],
+     "answer": 0,
+     "explain": "Namespaces isolate the view (PIDs, network, mounts, hostname). Cgroups limit resources. Together they make an ordinary process behave like an isolated machine."
+    },
+    {
+     "id": "s1q2",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Why does `ps` inside a container show only a handful of processes?",
+     "options": [
+      "Docker deletes the host's other processes",
+      "The container has its own PID namespace, so it only sees its own processes",
+      "ps is disabled in Alpine",
+      "Cgroups hide the processes"
+     ],
+     "answer": 1,
+     "explain": "A PID namespace gives the container its own process numbering. Its first process is PID 1, and it cannot see the rest."
+    },
+    {
+     "id": "s1q3",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Why does a container stop when its main process exits?",
+     "keyPoints": [
+      "The container is its main process (PID 1) plus its isolation settings",
+      "Nothing else keeps it alive",
+      "When PID 1 exits the kernel tears down the namespaces and Docker marks it Exited",
+      "To keep one running you need a long-running foreground process"
+     ],
+     "modelAnswer": "A container is not a machine that idles; it is the main process running inside namespaces. When that process (PID 1) ends, there is nothing left to isolate, so the container exits. That is why `sleep 60` keeps a container alive for 60 seconds and `echo hi` ends it instantly."
+    },
+    {
+     "id": "s1q4",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "You run `uname -r` inside a container on your Mac. What do you see?",
+     "options": [
+      "The macOS (Darwin) kernel version",
+      "The version of a Linux kernel running in Docker Desktop's VM",
+      "An error: the command does not exist",
+      "A kernel that is bundled inside the Alpine image"
+     ],
+     "answer": 1,
+     "explain": "Images do not contain a kernel. Containers use the kernel of whatever Linux they run on, which on a Mac is the Linux VM that Docker Desktop manages."
+    },
+    {
+     "id": "s1q5",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "A teammate says 'containers are just tiny VMs'. What is wrong with that, and why does it matter?",
+     "keyPoints": [
+      "Containers share the host kernel; VMs run their own",
+      "Containers isolate with namespaces and cgroups; VMs virtualize hardware",
+      "Isolation is weaker, so a kernel flaw affects every container",
+      "Containers start fast because there is no OS to boot"
+     ],
+     "modelAnswer": "A VM virtualizes hardware and boots a full guest OS with its own kernel. A container is an isolated process sharing the host kernel. It matters because containers start in about a second and use little memory, but isolation is weaker (a kernel-level problem affects all of them) and a container cannot run a different OS kernel than its host."
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "month": 1,
+   "title": "Filesystem, Layers and Image Inspection",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Docker image layers explained",
+     "channel": "search YouTube",
+     "url": "https://www.youtube.com/results?search_query=docker+image+layers+explained+for+beginners",
+     "verified": false
+    },
+    {
+     "title": "Docker images vs containers (TechWorld with Nana)",
+     "channel": "TechWorld with Nana",
+     "url": "https://www.youtube.com/results?search_query=TechWorld+with+Nana+docker+images+vs+containers+layers",
+     "verified": false
+    },
+    {
+     "title": "Docker Zero to Hero playlist (the Dockerfile and image videos)",
+     "channel": "Abhishek Veeramalla",
+     "url": "https://www.youtube.com/watch?v=7JZP345yVjw&list=PLdpzxOOAlwvLjb0vTD9BXLOwwLD_GWCmC",
+     "verified": true
+    }
+   ],
+   "lesson": {
+    "objective": "Explain how images are built from layers, and inspect an image to see what is inside it.",
+    "explain": [
+     "An image is like a stack of transparent sheets. Each sheet (layer) records the changes one Dockerfile instruction made: files added, changed or removed. Stack them and you see the finished filesystem. The sheets are read-only and are shared: if ten images start from the same base, that base is stored once.",
+     "When you start a container, Docker puts one extra thin sheet on top that you can write to. Create a file and it lands there. Remove the container and that sheet is thrown away, which is why data you care about must live in a volume (we cover those in Week 2).",
+     "Because each instruction makes a cached layer, the order of your Dockerfile controls build speed. If layer 3 changes, layers 3 and onwards are rebuilt. Slow, stable steps go first; fast-changing steps go last.",
+     "On your Mac, all images and layers live inside Docker Desktop's VM disk image. Deleting images frees space inside Docker, but the file on your Mac may not shrink straight away."
+    ],
+    "diagram": " docker run alpine           two containers, one image\n\n +----------------------+     +-----------+   +-----------+\n | thin READ/WRITE layer|     | R/W layer |   | R/W layer |  <- one each,\n | (dies with container)|     +-----------+   +-----------+     deleted with\n +----------------------+          |               |             the container\n | layer 3: COPY app.py |  <-------+---------------+\n | layer 2: RUN apk add |       shared read-only image layers\n | layer 1: alpine base |       (stored once on disk)\n +----------------------+\n   read-only image layers\n\n Cache rule:   change layer 2  ->  layers 2, 3 rebuild;  layer 1 is reused",
+    "realWork": "Slow CI builds, bloated images, and 'it deploys different code than I wrote' are usually layer problems. When an image is 1.5 GB, `docker history` tells you which instruction did it. When a build suddenly takes ten minutes instead of ten seconds, a cache-busting instruction order is the first suspect.",
+    "tasks": [
+     "Pull `alpine` and `nginx`. List your images with their sizes. Predict why nginx is so much larger, then say what you think is inside the difference.",
+     "Run `docker history` on nginx. Which instruction created the biggest layer? What do you notice about the instructions that create 0-byte layers?",
+     "Run `docker image inspect` on nginx. Find: how many layers it has, its default CMD and ENTRYPOINT, and which ports it exposes.",
+     "PREDICT FIRST: start an alpine container, create a file inside it, then exit. Start a brand-new alpine container: is your file there? Then use `docker diff` on the first container to see what changed.",
+     "Write your own 3-instruction Dockerfile (FROM alpine, a RUN that does something small, a COPY of a file you create). Build it twice and watch the cache. Then swap the order of two instructions and note which steps rebuild.",
+     "Run `docker system df` before and after your cleanup. Remove what you created, and show the difference."
+    ],
+    "expected": "nginx is roughly an order of magnitude bigger than alpine. `docker history` shows one line per instruction, and metadata instructions like ENV or CMD take 0 bytes. Your file is not in the second container but appears under `A` in `docker diff` of the first. The second build says CACHED for unchanged steps.",
+    "failureModes": [
+     "Looking for your file in a new container and concluding 'Docker lost it' (it was in the old writable layer)",
+     "Editing the Dockerfile but forgetting to rebuild with the same tag",
+     "Truncated `docker history` output (use --no-trunc if you need the full command)",
+     "Platform mismatch warnings when an image is amd64-only on your arm64 Mac"
+    ],
+    "troubleshooting": [
+     "A build that used to take 10 seconds now takes 4 minutes. What do you check first?",
+     "Two images are 1 GB each but together use 1.1 GB on disk. How is that possible?"
+    ],
+    "completion": [
+     "You can explain layers, the writable layer and caching in your own words",
+     "You found the CMD, ports and layer count of an image without Googling the commands",
+     "You demonstrated a cache hit and a cache miss with your own Dockerfile",
+     "Cleanup verified with docker system df",
+     "notes.md committed under week1/session2/"
+    ],
+    "cleanup": [
+     "docker ps -a",
+     "docker container prune",
+     "docker image rm <your-test-image>",
+     "docker image prune",
+     "docker system df"
+    ],
+    "evidence": "week1/session2/notes.md, plus your Dockerfile with a comment on which step was cached and why"
+   },
+   "quiz": [
+    {
+     "id": "s2q1",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "The layers that make up a Docker image are:",
+     "options": [
+      "Read-only and shareable between images",
+      "Writable and unique to each container",
+      "Deleted as soon as the build finishes",
+      "Copies of your Mac's filesystem"
+     ],
+     "answer": 0,
+     "explain": "Image layers never change after they are built, which is what makes sharing and caching safe. Each container gets its own separate writable layer on top."
+    },
+    {
+     "id": "s2q2",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "You create /tmp/hello.txt inside a container, remove the container, then start a new one from the same image. What happens to the file?",
+     "options": [
+      "It is there, because it was saved to the image",
+      "It is gone, because the writable layer was deleted with the container",
+      "It is there, because /tmp is shared with your Mac",
+      "It is there but read-only"
+     ],
+     "answer": 1,
+     "explain": "Changes go into the container's writable layer, not the image. To keep data you use a volume or a bind mount."
+    },
+    {
+     "id": "s2q3",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Two images share the same base layers. What does that mean for disk usage and for pulling the second image?",
+     "keyPoints": [
+      "Layers are identified by content digest",
+      "Shared layers are stored once on disk",
+      "Pulling the second image skips layers you already have",
+      "Only the differing layers cost new space and time"
+     ],
+     "modelAnswer": "Layers are content-addressed, so identical layers have the same digest. Docker stores each unique layer once and, when pulling, reports 'Already exists' for layers it already holds. Only the new, differing layers are downloaded and take up additional space."
+    },
+    {
+     "id": "s2q4",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Your app's code changes often; its dependencies rarely do. Which Dockerfile order gives the fastest rebuilds?",
+     "options": [
+      "COPY . .   then   RUN pip install -r requirements.txt",
+      "RUN pip install -r requirements.txt   then   COPY . .   (requirements.txt copied first)",
+      "RUN pip install first with no COPY at all",
+      "Order makes no difference to the cache"
+     ],
+     "answer": 1,
+     "explain": "Copy only requirements.txt, install dependencies, then copy the rest of the code. A code change then invalidates only the final COPY layer, and the slow install layer stays cached."
+    },
+    {
+     "id": "s2q5",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Which command shows which files a container added, changed or deleted compared with its image?",
+     "options": [
+      "docker history",
+      "docker inspect",
+      "docker diff",
+      "docker logs"
+     ],
+     "answer": 2,
+     "explain": "`docker diff` marks files with A (added), C (changed) and D (deleted). `docker history` shows how the image itself was built."
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "month": 1,
+   "title": "Linux Users and Permissions Inside Containers",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Search: Linux file permissions explained (chmod, chown, rwx)",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=linux+file+permissions+explained+chmod+chown+beginners",
+     "verified": false
+    },
+    {
+     "title": "Search: Linux users, groups, UID and GID explained",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=linux+users+groups+uid+gid+explained+for+beginners",
+     "verified": false
+    },
+    {
+     "title": "Search: Docker container run as non-root user, permission denied on volume",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+run+as+non-root+user+permission+denied+volume",
+     "verified": false
+    }
+   ],
+   "lesson": {
+    "objective": "Read and explain Linux permissions inside a container, and diagnose a 'Permission denied' failure using only id and ls, then fix it the right way.",
+    "explain": [
+     "Linux does not care about user names. The kernel decides who may do what using numbers: a user ID (UID) and group IDs (GID). Names like 'root' or 'app' are only labels looked up in the container's own /etc/passwd file. Two different containers can call UID 1000 by two different names, and the kernel still treats them as the same person. That is why permissions on a shared volume follow the number, not the name.",
+     "Every file has an owner, a group and three sets of permissions: read (4), write (2) and execute (1), for the owner, the group and everyone else. So rwxr-x--- is 7 for the owner, 5 for the group and 0 for others, which is 750. On a directory the letters mean something different: r lets you list the names inside, w lets you add or remove entries, and x lets you enter the directory and reach things by name. You can have x without r (you can open a file if you know its name but cannot list the folder) and the other way round.",
+     "Containers run as root (UID 0) unless the image or the run command says otherwise. Container root is fenced in by namespaces and a reduced set of capabilities, but it is still root sharing the host kernel, so a mistake or a compromised app can do more damage than a normal user could. Running the app as a normal user is the standard fix, and it is also where most 'Permission denied' problems come from: the app now runs as UID 1000, but something it needs to write to is owned by root.",
+     "Volumes make this visible. Files in a volume store their owner as a number on that filesystem, and a brand-new volume directory is usually owned by root. A non-root container that tries to write there is refused. On your Mac, named volumes live inside Docker Desktop's Linux VM and behave the way Linux does, so they are a good place to practise. Bind mounts from your Mac folders go through Docker Desktop's file-sharing layer, which translates ownership, so the classic bind-mount ownership puzzles from Linux tutorials may not reproduce exactly on your machine.",
+     "A reliable method for any permission failure: first ask who you are (`id`), then look at the permissions and owner of the file and of every directory on the path to it (`ls -ld`), then compare the numbers. Only after you can state the cause in one sentence should you change anything, and you should fix it at the right layer: in the image, at start-up, or in the run command, not by opening everything up with chmod 777."
+    ],
+    "diagram": " -rwxr-x---  1  alice  dev   deploy.sh\n  |||||||||\n  |||||||++--- others : ---   (nothing)\n  ||||+++----- group  : r-x   (5)\n  |+++-------- owner  : rwx   (7)\n  +----------- type   : -  file,  d  directory           => mode 750\n\n  r = 4   w = 2   x = 1       rwx = 7   r-x = 5   r-- = 4   --- = 0\n\n  The kernel sees NUMBERS, not names:\n\n   container A  /etc/passwd:  1000 = app      \\\n   container B  /etc/passwd:  1000 = deploy    >  same UID 1000, same rights\n   file on a volume owned by 1000             /\n\n  Who is allowed?   uid == owner ? use owner bits\n                    else gid in file's group ? use group bits\n                    else use 'others' bits\n\n  Typical failure:   app runs as 1000   -->   /data is owned by 0 (root), mode 755\n                     write needs 'w' in the owner bits, but 1000 is 'others' (r-x)  =>  Permission denied",
+    "realWork": "A service that works on your laptop and fails in the pipeline with 'Permission denied: /var/lib/app/output' is almost always a UID or ownership mismatch between the container user and a volume, a mounted directory or a build-time file. On shared test hosts the same pattern shows up as jobs that run as one account but write into directories owned by another. Reading `id` and `ls -ld` quickly and stating the cause in one sentence is a core on-call skill, and it is the first thing Kubernetes security settings (such as runAsNonRoot and fsGroup) will ask of you later.",
+    "tasks": [
+     "Start an interactive alpine container. Run `id` and `whoami`. PREDICT FIRST, in writing: which user are you and what is its UID? Then look at /etc/passwd. Where do user names come from?",
+     "Create a normal user inside the container (Alpine uses `adduser` and `addgroup`, not `useradd`, so check their help). Run `id` as that user. Which UID and GID did it get, and why?",
+     "As root, create /tmp/secret.txt with mode 640 owned by root:root. PREDICT: can your new user read it? Write it? Test both and explain the exact error message you see. Then change exactly one thing (owner, group or mode) so the new user can read it but still cannot write it.",
+     "Paper first: for `-rwxr-x--- 1 alice dev deploy.sh`, who can read, write and run it, and what is the octal mode? Then reproduce it with two users, one in group dev and one not, and test all three kinds of person (owner, group member, other).",
+     "Directories behave differently. Make one directory with mode 711 and another with mode 744, each holding a readable file. As a non-owner, PREDICT then test `ls dir` and `cat dir/file` on each. In your own words, what does x mean on a directory?",
+     "Run `docker run -d --user 1000:1000 alpine sleep 300`. Use `docker top` on it to see which user the process shows. Then `docker exec` into it and run `id` and `whoami`. Does UID 1000 need to exist in /etc/passwd for the container to run? What do you notice?",
+     "BROKEN SETUP: run `docker volume create app-data`, then `docker run --rm --user 1000:1000 -v app-data:/data alpine sh -c 'echo hello > /data/out.txt'`. It fails. Using only `id` and `ls -ld`, diagnose it and write the cause in ONE sentence. Then fix it in TWO different ways and say which one you would use for a real application, and why.",
+     "Clean up all containers and the app-data volume, and prove they are gone."
+    ],
+    "expected": "As root, `id` shows uid=0(root). A new Alpine user typically gets the next free UID (often 1000 for the first one created with -u 1000, or something you choose). Reading a 640 root-owned file as another user fails with 'Permission denied', and the fix you choose changes who counts as owner, group or other. A 711 directory lets you `cat dir/file` but not `ls dir`; a 744 directory lets you `ls` but not read the file inside. With `--user 1000:1000` the container runs even though no such user exists: `docker top` shows 1000, and `whoami` complains about an unknown uid. In the broken setup, `ls -ld /data` shows a root-owned directory with mode 755, so UID 1000 falls into 'others' and has no write bit.",
+    "failureModes": [
+     "Typing `useradd` in Alpine, where the tools are `adduser` and `addgroup` (BusyBox)",
+     "Testing as root and wondering why nothing is ever denied (root bypasses normal permission checks)",
+     "Fixing the symptom with chmod 777 and never learning the real cause",
+     "Checking only the file's permissions and forgetting that every directory on the path needs the x bit",
+     "Forgetting that a volume keeps its ownership between runs, so a fix applied inside one container may or may not persist the way you expect",
+     "Assuming Mac bind-mount behaviour matches Linux bind-mount behaviour"
+    ],
+    "troubleshooting": [
+     "A container runs as UID 1000 and gets 'Permission denied' writing to /data. What are the first two commands you run, and what exactly are you looking for in their output?",
+     "The file is mode 644 and the user can still not read it. What else on the path could be blocking access?",
+     "Why is chown inside a running container a weak fix for a volume problem in production? Where would you apply the fix instead?",
+     "How can two containers with different user names on the same volume still conflict with each other?"
+    ],
+    "completion": [
+     "You wrote predictions before running each test and compared them with real results",
+     "You can explain UID versus user name, and the three permission sets, in your own words without notes",
+     "You diagnosed the broken volume setup using only id and ls -ld, with a one-sentence cause",
+     "You found two different fixes and justified your choice for a real application",
+     "Cleanup verified: no leftover containers or app-data volume",
+     "notes.md committed under week1/session3/ in your learning repo"
+    ],
+    "cleanup": [
+     "docker ps -a",
+     "docker container prune",
+     "docker volume rm app-data",
+     "docker volume ls   # app-data should be gone",
+     "docker system df"
+    ],
+    "evidence": "week1/session3/notes.md with your predictions and actual results for each task, the one-sentence diagnosis of the broken volume, and the two fixes with your choice explained"
+   },
+   "quiz": [
+    {
+     "id": "s3q1",
+     "type": "mc",
+     "area": "Linux",
+     "prompt": "When a process tries to open a file, what does the Linux kernel actually compare with the file's permissions?",
+     "options": [
+      "The user's name as written in the container's /etc/passwd",
+      "The process's numeric UID and GID against the file's owner, group and mode",
+      "The name of the container the process runs in",
+      "Whether the image was built as root"
+     ],
+     "answer": 1,
+     "explain": "The kernel only knows numbers. Names are labels looked up in /etc/passwd and /etc/group, and different containers can attach different names to the same number. That is why a UID 1000 process in any container gets the same access to a volume file owned by 1000."
+    },
+    {
+     "id": "s3q2",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "A container runs as UID 1000 and fails writing to /data, a fresh named volume. `ls -ld /data` shows `drwxr-xr-x 2 root root`. What is the most appropriate fix for a real application?",
+     "options": [
+      "Run the container with --privileged so permissions no longer apply",
+      "Make /data owned by (or writable for) UID 1000 once, for example by creating it with the right owner in the image or fixing it at start-up",
+      "Run the application as root forever so the problem never appears",
+      "Delete the directory from macOS Finder and try again"
+     ],
+     "answer": 1,
+     "explain": "The cause is a mismatch: UID 1000 counts as 'others' and others only have r-x. Fix the ownership at the right layer, for instance create the directory in the Dockerfile with the right owner (chown) or set it up once at start-up. --privileged and running as root hide the problem and remove the protection you wanted from using a non-root user."
+    },
+    {
+     "id": "s3q3",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Container root is isolated by namespaces, so why is it still recommended to run your application as a non-root user inside the container?",
+     "keyPoints": [
+      "Container root is still UID 0 sharing the host kernel, not a separate machine",
+      "If the app is compromised, a non-root user limits what the attacker can do (least privilege)",
+      "Misconfigurations such as mounted volumes or sockets are far more dangerous with root",
+      "Container escapes and kernel bugs are worse when the process starts as root",
+      "Many platforms and policies, including Kubernetes security settings, require or enforce non-root"
+     ],
+     "modelAnswer": "Because container root is still UID 0 on a shared kernel. Namespaces and dropped capabilities reduce the damage, but they are not a VM boundary. If the application is attacked, a non-root process can do much less: it cannot write to most places, install things, or abuse mounted volumes and sockets as easily, and a kernel or runtime flaw is harder to exploit without root. This is the principle of least privilege. It is also practical: platforms like Kubernetes can enforce runAsNonRoot, so images that need root fail policy checks."
+    },
+    {
+     "id": "s3q4",
+     "type": "mc",
+     "area": "Linux",
+     "prompt": "What does the execute (x) permission mean on a DIRECTORY?",
+     "options": [
+      "You may run every file inside it as a program",
+      "You may enter the directory and reach items inside it by name",
+      "You may list the names of the files inside it",
+      "You may delete the directory"
+     ],
+     "answer": 1,
+     "explain": "On a directory, x is the right to traverse it: cd into it and open things by path. Listing the names is the r bit, and adding or removing entries is the w bit. That is why a 711 directory lets you cat dir/file when you know the name but not ls dir, and a 744 directory lets you list but not open files."
+    },
+    {
+     "id": "s3q5",
+     "type": "text",
+     "area": "Linux",
+     "prompt": "An application inside a container reports 'Permission denied' when writing to /var/lib/app/output.log. List, in order, the checks you would make and what each one tells you.",
+     "keyPoints": [
+      "Run id to see the UID and GID the process really has",
+      "Run ls -ld on the file and on every directory in the path to see owner, group and mode",
+      "Compare the numbers: does the process fall under owner, group or others, and does that set have w (and x on directories)?",
+      "Check how the path is mounted: volume or bind mount, and whether it is read-only (:ro)",
+      "Check how the user is set: USER in the image, --user in the run command",
+      "Fix it at the right layer (image, start-up or run command), not with chmod 777"
+     ],
+     "modelAnswer": "1) `id` inside the container to learn the process's UID and GID. 2) `ls -ld /var/lib/app /var/lib/app/output.log` and the parent directories to see owner, group and mode; every directory needs x and the target needs w. 3) Compare numbers: is the UID the owner, in the group, or 'others', and does that class have the write bit? 4) Check the mount: is it a volume or bind mount, and was it mounted read-only? 5) Check where the user comes from (USER in the Dockerfile or --user). 6) Once the cause is stated in one sentence, fix it where it belongs: create and chown the directory in the image, fix ownership at start-up, or align the UID. Avoid chmod 777."
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "month": 1,
+   "title": "Signals and Graceful Shutdown (PID 1)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Search: Docker stop SIGTERM SIGKILL graceful shutdown explained",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+stop+sigterm+sigkill+graceful+shutdown+explained",
+     "verified": false
+    },
+    {
+     "title": "Search: Docker PID 1 problem signal handling tini --init",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+pid+1+signal+handling+tini+init+explained",
+     "verified": false
+    },
+    {
+     "title": "Search: Linux signals explained SIGTERM SIGKILL SIGHUP",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=linux+signals+explained+sigterm+sigkill+sighup+beginners",
+     "verified": false
+    }
+   ],
+   "lesson": {
+    "objective": "Explain what happens when a container is stopped, and make a process shut down gracefully instead of being killed after a delay.",
+    "explain": [
+     "A signal is a tiny message the kernel delivers to a process. The ones you need: SIGTERM (15) is the polite 'please stop' that a program can catch and handle; SIGINT (2) is what Ctrl+C sends; SIGHUP (1) historically means 'terminal hung up' and many daemons reuse it to reload their config; SIGKILL (9) cannot be caught, blocked or ignored, so the process gets no chance to clean up. In your diagnostic you answered SIGHUP for 'cannot be caught'. This session is where that gets fixed with evidence.",
+     "`docker stop` sends SIGTERM to the container's main process (PID 1), waits for a grace period (10 seconds by default, change it with `-t`), and then sends SIGKILL. The exit code tells the story: a process killed by a signal exits with 128 plus the signal number, so 143 means SIGTERM and 137 means SIGKILL. `docker kill` skips the politeness and sends SIGKILL straight away unless you pass `--signal`.",
+     "Here is the trap: PID 1 is special. For any process inside a PID namespace, the kernel only delivers a signal to PID 1 if PID 1 has installed a handler for it. A normal program that never handled SIGTERM would simply die from the default action, but as PID 1 the signal is ignored. So `sleep`, a bare shell, or a Python script without a handler running as PID 1 will ignore `docker stop`, and Docker waits the full 10 seconds before killing it. A stop that takes almost exactly 10 seconds is a classic fingerprint of this.",
+     "Which process is PID 1 depends on how the command is written. In a Dockerfile, `CMD python app.py` (shell form) runs `/bin/sh -c 'python app.py'`, so the shell is PID 1 and may not pass the signal on. `CMD [\"python\", \"app.py\"]` (exec form) makes python itself PID 1. Inside a shell script you can use `exec python app.py` so the script replaces itself with python. Alternatively `docker run --init` puts a tiny init program (tini) at PID 1 that forwards signals and also reaps orphaned child processes (zombies).",
+     "Graceful shutdown is not decoration. It lets a service finish in-flight requests, flush logs, close database connections and release locks. Kubernetes uses the same pattern later: SIGTERM first, then SIGKILL after terminationGracePeriodSeconds (30 seconds by default). Learn the pattern here, in the simplest possible setting."
+    ],
+    "diagram": " docker stop web\n      |\n      v  step 1: SIGTERM to PID 1\n +------------------------+\n | container              |   handler installed?\n |   PID 1: your app      |   YES -> cleanup, exit 0              (fast, exit code 0)\n +------------------------+   NO  -> signal IGNORED (PID 1 rule)\n      |                                   |\n      |                         wait 10 s (default grace period)\n      v  step 2: SIGKILL                  |\n   process dies at once  <----------------+      exit code 137 = 128 + 9\n\n exit code = 128 + signal number      143 = SIGTERM (15)      137 = SIGKILL (9)\n\n shell form   CMD python app.py          PID 1 = /bin/sh -c \"python app.py\"  -> sh may not forward it\n exec form    CMD [\"python\",\"app.py\"]    PID 1 = python                      -> python gets SIGTERM\n --init       docker run --init ...      PID 1 = tini -> forwards signals to your command",
+    "realWork": "Every rolling deployment, autoscale-down and node drain stops processes with SIGTERM. If your service ignores it, every deploy waits the full grace period and then drops whatever was in flight. 'Stops take exactly 10 (or 30) seconds' is a very common finding on slow rollouts, and 'exit code 137' shows up constantly in incident threads. On test infrastructure the same pattern appears as jobs that refuse to stop cleanly and have to be killed.",
+    "tasks": [
+     "PREDICT FIRST, in writing: you will run `docker run -d --name sleeper alpine sleep 300` and then `docker stop sleeper`. How long will the stop take, and what exit code will the container end with? Give the reason, not just the numbers.",
+     "Run it and measure: `time docker stop sleeper`, then read the exit code with `docker inspect sleeper --format '{{.State.ExitCode}}'`. Compare with your prediction and explain the exit code using '128 + signal number'.",
+     "In a folder such as ~/devops-learning/week1/session4, write `app.py` yourself using only the standard library (signal, time, sys). It prints a heartbeat line every second. When it receives SIGTERM it prints a shutdown message and exits with code 0. Use the Python documentation if you need it, but do not paste a finished solution from anywhere.",
+     "Run it: `docker run -d --name hb -v \"$PWD\":/app python:3-alpine python -u /app/app.py`. Watch with `docker logs -f hb` (Ctrl+C only stops following, not the container). PREDICT, then run `time docker stop hb`: how long, which exit code, and will your shutdown message be in `docker logs hb`?",
+     "Prove the handler is what matters: copy app.py to app_nohandler.py with the handler removed, run it as `hb2` (a different file, a different name), and stop it. Predict time and exit code before you look. Remember Python is PID 1 here.",
+     "Break delivery a different way: `docker run -d --name hb3 -v \"$PWD\":/app python:3-alpine sh -c 'python -u /app/app.py; echo finished'`. Use `docker exec hb3 ps` to see who is PID 1. PREDICT, then time `docker stop hb3`. Where did the SIGTERM go?",
+     "Fix task 6 two different ways without editing app.py: one using a flag on `docker run`, one by changing the command so python becomes PID 1 (the shell builtin `exec` is the hint). Run each as a new container name, time each stop, and read the logs. One of them has a subtle result in the logs: describe what you see and explain it.",
+     "Start a fresh copy of your working script as `hb4` and use `docker kill hb4`. Did your shutdown message appear? Why or why not? Then start `hb5` and use `docker kill --signal=SIGTERM hb5`. How does that compare with `docker stop`? Then clean up."
+    ],
+    "expected": "`sleep` as PID 1: the stop takes about 10 seconds and the exit code is 137. Your handler version stops in about a second or less, prints your shutdown message, and exits with 0. Without a handler you are back to about 10 seconds and 137. With the shell wrapper, `ps` shows `sh` as PID 1 and the stop most likely takes the full 10 seconds. The init flag and the `exec` fix should both stop quickly, but compare their logs carefully. `docker kill` ends the process immediately with no shutdown message. If anything you see differs from this, write down exactly what you saw: that is data, not a mistake.",
+    "failureModes": [
+     "Forgetting `python -u`, so output is buffered and `docker logs` looks empty",
+     "Reusing a container name that still exists ('Conflict. The container name is already in use')",
+     "Thinking Ctrl+C in `docker logs -f` stops the container (it only stops following)",
+     "Registering the signal handler after a blocking call, so it never gets installed in time",
+     "Bind mount path with spaces without quotes, or a project folder outside the locations Docker Desktop is allowed to share",
+     "Concluding that exit code 137 always means 'crash'"
+    ],
+    "troubleshooting": [
+     "A container always takes almost exactly 10 seconds to stop. What is your hypothesis, and how do you test it in under a minute?",
+     "How can you tell from a running container whether your application or a shell is PID 1?",
+     "Exit code 137 appears in a ticket. Name two different situations that produce it and say how you would tell them apart.",
+     "Why is a 30-second delay per container painful during a rolling deployment of 50 containers?"
+    ],
+    "completion": [
+     "Predictions written before every run and compared with the real result",
+     "You can explain PID 1 and signal handling in your own words, without notes",
+     "You wrote the signal handler yourself and demonstrated it works",
+     "You demonstrated two different ways to make a shell-wrapped command shut down properly",
+     "Cleanup verified",
+     "notes.md and app.py committed under week1/session4/"
+    ],
+    "cleanup": [
+     "docker rm -f sleeper hb hb2 hb3 hb4 hb5",
+     "docker ps -a   # none of yours should remain",
+     "docker image ls   # python:3-alpine stays; remove it later with docker image rm python:3-alpine if you want the space back"
+    ],
+    "evidence": "week1/session4/notes.md with predictions versus results and timings, plus your app.py and a one-paragraph explanation of why the shell wrapper failed and how you fixed it"
+   },
+   "quiz": [
+    {
+     "id": "s4q1",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "`docker stop` on a container takes almost exactly 10 seconds and the exit code is 137. What is the most likely explanation?",
+     "options": [
+      "The application crashed with a segmentation fault",
+      "PID 1 ignored SIGTERM, so Docker waited out the grace period and then sent SIGKILL",
+      "The disk was full",
+      "Docker Desktop restarted in the middle of the stop"
+     ],
+     "answer": 1,
+     "explain": "137 is 128 + 9, which is SIGKILL, and the 10-second wait is the default grace period. Together they point to a process that did not react to SIGTERM. That is typically PID 1 with no signal handler, or a shell that did not forward the signal."
+    },
+    {
+     "id": "s4q2",
+     "type": "mc",
+     "area": "Linux",
+     "prompt": "Why can a program running as PID 1 in a container ignore SIGTERM, when the same program started normally would exit?",
+     "options": [
+      "Containers block all signals for security",
+      "SIGTERM cannot be sent across a PID namespace",
+      "For PID 1 the kernel only delivers a signal if the process installed a handler for it; the default action does not apply",
+      "Alpine does not support SIGTERM"
+     ],
+     "answer": 2,
+     "explain": "PID 1 is protected so that the init process of a namespace is not killed by accident. Without an explicit handler, SIGTERM does nothing. That is why a handler, an init wrapper such as `--init`, or making your app PID 1 with `exec` matters."
+    },
+    {
+     "id": "s4q3",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Describe step by step what `docker stop` does, including the timing and the exit codes you might see, and give one reason graceful shutdown matters in production.",
+     "keyPoints": [
+      "Sends SIGTERM to the main process (PID 1)",
+      "Waits for a grace period, 10 seconds by default (configurable with -t)",
+      "Sends SIGKILL if the process is still running",
+      "Exit code 143 for SIGTERM death, 137 for SIGKILL, 0 if the app handled it and exited cleanly",
+      "Graceful shutdown lets the app finish in-flight work, flush data and close connections"
+     ],
+     "modelAnswer": "docker stop sends SIGTERM to PID 1 in the container and waits, 10 seconds by default or whatever -t says. If the process exits in time, that is a clean stop (exit code 0 if the handler exits normally, or 143 if SIGTERM killed it). If it is still running when the time is up, Docker sends SIGKILL, which cannot be caught, and the exit code is 137 (128 + 9). Graceful shutdown matters because the app can finish the requests it is serving, flush logs and buffers, release locks and close database connections, instead of being cut off mid-operation, which can drop user requests or corrupt data."
+    },
+    {
+     "id": "s4q4",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Which Dockerfile line lets Python receive SIGTERM directly as PID 1?",
+     "options": [
+      "CMD python app.py",
+      "CMD [\"python\", \"app.py\"]",
+      "CMD sh -c \"python app.py\"",
+      "RUN python app.py"
+     ],
+     "answer": 1,
+     "explain": "The JSON (exec) form starts python itself as PID 1. The plain string forms run through `/bin/sh -c`, which makes the shell PID 1 and may not forward the signal. RUN executes at build time, not when the container starts."
+    },
+    {
+     "id": "s4q5",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "You inherit a service that always takes the full grace period to stop. How would you confirm the cause, and what are three possible fixes?",
+     "keyPoints": [
+      "Confirm the timing and the exit code (137) with docker stop and docker inspect",
+      "Check which process is PID 1 (docker exec ps, or inspect the Dockerfile CMD form)",
+      "Check whether the application installs a SIGTERM handler",
+      "Fix: add a signal handler in the application",
+      "Fix: use exec form or `exec` in the start script so the app is PID 1",
+      "Fix: run with an init process (`--init` or tini in the image)"
+     ],
+     "modelAnswer": "First measure: time the stop and read the exit code. About 10 seconds plus 137 means SIGKILL after the grace period. Then see who is PID 1 with `docker exec <c> ps` and look at how CMD or ENTRYPOINT is written, and check whether the code handles SIGTERM. Fixes: (1) add a SIGTERM handler that shuts down cleanly; (2) use exec form CMD or `exec` in the wrapper script so the app is PID 1 and receives the signal; (3) use an init such as `docker run --init` or tini in the image so signals are forwarded and zombies are reaped. A longer grace period only hides the problem."
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "month": 1,
+   "title": "Docker Networking Fundamentals (bridge, port publishing)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Search: Docker networking explained bridge host none for beginners",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+networking+explained+bridge+host+none+beginners",
+     "verified": false
+    },
+    {
+     "title": "Search: Docker port mapping -p explained host port container port",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+port+mapping+p+explained+host+port+container+port",
+     "verified": false
+    },
+    {
+     "title": "Search: TCP vs UDP explained simply three-way handshake",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=tcp+vs+udp+explained+simply+three+way+handshake",
+     "verified": false
+    },
+    {
+     "title": "Search: IP address subnet CIDR notation explained",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=ip+address+subnet+cidr+notation+explained+beginners",
+     "verified": false
+    }
+   ],
+   "lesson": {
+    "objective": "Describe how a container gets an IP address and reaches other machines, and explain exactly what `-p host:container` does. Fix the networking basics that the diagnostic exposed: CIDR, TCP versus UDP and the path of a request.",
+    "explain": [
+     "Remember from Session 1 that every container has its own network namespace: its own interfaces, IP address and routing table. Docker connects that namespace to a virtual switch called a bridge using a virtual cable (a veth pair). Containers on the same bridge can talk to each other like computers plugged into one switch. Docker creates three networks by default: `bridge` (the one containers join if you say nothing), `host` and `none`.",
+     "A network has a subnet written in CIDR notation, such as 172.17.0.0/16, and a gateway, usually the first address (.1). The number after the slash says how many bits of the address are fixed, so the rest are free for hosts: a /24 leaves 8 bits, which is 2 to the power 8 = 256 addresses; a /16 leaves 16 bits, which is 65,536. This is exactly the arithmetic from your diagnostic question about 10.0.3.25: a /22 leaves 10 bits, so it spans 1,024 addresses, 10.0.0.0 to 10.0.3.255. Docker hands out container IPs automatically from the subnet, and they can change when a container restarts.",
+     "Traffic leaving a container (for example to the internet) goes through the gateway, where NAT rewrites the source address so replies find their way back. Traffic coming in from outside is blocked by default: nothing outside can reach a container unless you publish a port. `-p 8080:80` reads host:container, meaning 'connections to port 8080 on the host are forwarded to port 80 in the container'. `-p 127.0.0.1:8080:80` publishes only on the host's loopback, so only the Mac itself can connect. Containers talking to each other do not use published ports at all; they use the container's real port directly.",
+     "On your Mac there is one extra detail. Docker runs inside a Linux VM, and the bridge and container IPs live in a private network inside that VM. Your Mac has no route to those addresses, so you cannot ping or curl 172.17.0.2 from macOS. Published ports are the only door: Docker Desktop forwards the port from your Mac into the VM, and Docker's NAT rules then pass it on to the container's IP and port.",
+     "Two transport protocols matter. TCP opens a connection with a three-way handshake (SYN, SYN-ACK, ACK), then acknowledges data and retransmits what is lost, so it is reliable and ordered: HTTP, HTTPS and SSH use it. UDP just sends independent datagrams with no handshake and no delivery guarantee, which suits DNS queries and streaming where speed matters more. A port is a number from 0 to 65535 and belongs to one protocol, so TCP 53 and UDP 53 are different things. A service 'listens' on an IP and port; a connection is a pair of those. In your diagnostic you chose 'both need a handshake'. By the end of this session you should see for yourself why that is wrong."
+    ],
+    "diagram": " YOUR MAC                         DOCKER DESKTOP LINUX VM\n +----------+  -p 8080:80    +----------------------------------------------+\n | curl     | -------------> | published port 8080  (forwarded into the VM)  |\n | :8080    |                |        | NAT: redirect to 172.17.0.2:80       |\n +----------+                |        v                                      |\n                             |  [ bridge  172.17.0.1/16 ]  <- virtual switch |\n                             |     |                 |                        |\n                             |    veth              veth                      |\n                             | +-----------+     +-----------+                |\n                             | |   web     |     |  client   |                |\n                             | |172.17.0.2 |     |172.17.0.3 |                |\n                             | |  :80      |     |           |                |\n                             | +-----------+     +-----------+                |\n                             +----------|-----------------------------------+\n                                        v  outbound: NAT (masquerade) -> internet\n\n client -> web   : direct, web:80      (NOT 8080 - published ports are for traffic from OUTSIDE)\n Mac    -> 172.17.0.2 : no route       (container IPs are private to the VM)\n\n CIDR quick math:  /24 = 8 free bits = 256 addrs     /16 = 16 free bits = 65,536 addrs\n                   /22 = 10 free bits = 1,024 addrs  (10.0.0.0 - 10.0.3.255)\n\n TCP:  client --SYN--> server        UDP:  client --datagram--> server\n       client <-SYN-ACK- server              (no handshake, no acknowledgement)\n       client --ACK----> server\n       ...data, acked and retransmitted...",
+    "realWork": "'Service cannot reach service', 'works on my machine but not through the port' and 'only reachable from the host itself' are all networking-layer questions that start with the same facts: what subnet, what IP, what port, which protocol, published or not. Reading `docker network inspect` and `ip addr` fluently, and being able to say whether traffic is container-to-container or outside-in, removes most of the guessing from these tickets. The same vocabulary (subnets, gateways, NAT, ports) carries straight into Kubernetes and AWS networking.",
+    "tasks": [
+     "PREDICT FIRST: how many networks does Docker create by default and what are they called? Then run `docker network ls` and compare. Note the driver of each.",
+     "Run `docker network inspect bridge`. Write down the subnet and the gateway. Show your arithmetic for how many addresses that subnet contains in total. Then show the arithmetic for a /24 and a /22 from the diagnostic.",
+     "Start two containers: `docker run -d --name c1 alpine sleep 600` and the same for `c2`. Find each container's IP with `docker inspect` and a `--format` expression (look for NetworkSettings.Networks). Are both addresses inside the subnet you wrote down?",
+     "Inside c1 run `docker exec c1 ip addr` and `docker exec c1 ip route`. Identify the interface name, the IP and mask, and the default gateway. Match each one to what inspect told you.",
+     "PREDICT, then test: from c1, `ping -c 3 <c2's IP>`, then `ping -c 3 c2` by name. Write what you expect and what happens, including the exact error message for the one that fails. You do not need to explain the name failure yet; Session 6 does that.",
+     "Run `docker run -d --name web -p 8080:80 nginx:alpine`. From your Mac: `curl -I http://localhost:8080`, then `docker port web`. Now run `web2` with `-p 127.0.0.1:8081:80` and explain in one sentence who can connect to each. Then, from c1, fetch the nginx page using web's container IP (busybox: `wget -qO- -T 3 http://<ip>:<port>`). Which port did you use, and why is it not 8080?",
+     "PREDICT, then try to ping a container IP from your Mac terminal. Explain the result in one sentence that uses the word 'VM'.",
+     "Stretch (TCP versus UDP), using two terminals: in c1 run `nc -l -p 9000`, from c2 run `nc <c1's IP> 9000`, type a line. Then repeat with UDP (`-u` on both sides, port 9001). What is the same and what is different? Also try connecting when no listener is running, for both protocols. busybox nc options vary a little: if a flag is rejected, read `nc --help` and adapt."
+    ],
+    "expected": "`docker network ls` shows bridge, host and none. The default bridge subnet is usually 172.17.0.0/16 with gateway 172.17.0.1 (yours may differ), which holds 65,536 addresses in total. c1 and c2 get consecutive addresses in that subnet, `ip addr` shows an eth0 with that address, and the default route points at the gateway. Ping by IP works; ping by name fails with a bad-address style message. The curl to the published port returns nginx headers, and `docker port` shows 80/tcp mapped to port 8080. From c1 the nginx page works on port 80 and not on 8080. Pinging a container IP from the Mac gets no replies. In the stretch task a TCP connect to a port with no listener fails immediately, whereas a UDP send to a port with no listener usually shows no error at all.",
+    "failureModes": [
+     "Your subnet and IPs will differ from the examples, so use your own values",
+     "Writing -p container:host instead of host:container",
+     "'port is already allocated' because something on your Mac already uses 8080 or 8081; choose another host port",
+     "Testing from the Mac when the question is about container-to-container traffic",
+     "Expecting `ss` in Alpine; busybox has `netstat`, and `apk add iproute2` installs `ss` if you want it",
+     "Concluding that Docker is broken because a container IP does not answer from macOS"
+    ],
+    "troubleshooting": [
+     "The container is running, but http://localhost:8080 on your Mac shows nothing. List five things you check, in order.",
+     "Container A can ping container B by IP but not by name. What does that tell you?",
+     "What is the practical difference between publishing 0.0.0.0:8080 and 127.0.0.1:8080?",
+     "Why would a container reach a database at port 5432 directly even though nothing was published?"
+    ],
+    "completion": [
+     "Predictions written down before commands and compared with results",
+     "You explain host:container in `-p` without notes and without mixing the order up",
+     "You can compute the size of a /24, /16 and /22 and decide whether an IP is inside a given CIDR",
+     "You can explain in your own words why the Mac cannot reach container IPs but can reach published ports",
+     "You can explain TCP versus UDP with the handshake, and say why DNS usually uses UDP",
+     "Cleanup verified",
+     "notes.md committed under week1/session5/"
+    ],
+    "cleanup": [
+     "docker rm -f c1 c2 web web2",
+     "docker ps -a   # none of yours should remain",
+     "docker network ls   # only bridge, host, none expected"
+    ],
+    "evidence": "week1/session5/notes.md with the subnet arithmetic, the container IP table, port mapping explanations and your TCP versus UDP observations"
+   },
+   "quiz": [
+    {
+     "id": "s5q1",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "What does `docker run -p 8080:80 nginx` do?",
+     "options": [
+      "Forwards port 80 on the host to port 8080 in the container",
+      "Forwards port 8080 on the host to port 80 in the container",
+      "Opens both ports 8080 and 80 on the host",
+      "Changes nginx so that it listens on port 8080"
+     ],
+     "answer": 1,
+     "explain": "The format is host:container. Connections to the host's port 8080 are forwarded to port 80 inside the container, where nginx listens. The nginx configuration is not changed."
+    },
+    {
+     "id": "s5q2",
+     "type": "mc",
+     "area": "Networking",
+     "prompt": "A container called `client` and an nginx container `web` (started with `-p 8080:80`) are on the same bridge network. Which port should `client` use to reach nginx?",
+     "options": [
+      "Port 8080 on web's IP",
+      "Port 80 on web's IP",
+      "Port 8080 on localhost",
+      "Port 80 on the Mac's IP"
+     ],
+     "answer": 1,
+     "explain": "Container to container traffic goes straight to the container's own port, which is 80. Published ports exist for traffic that comes from outside the Docker network."
+    },
+    {
+     "id": "s5q3",
+     "type": "text",
+     "area": "Networking",
+     "prompt": "Explain the difference between TCP and UDP in your own words. Give one example of each and say what the three-way handshake is for.",
+     "keyPoints": [
+      "TCP is connection-oriented: a handshake (SYN, SYN-ACK, ACK) sets up the connection",
+      "TCP acknowledges data and retransmits what is lost, so it is reliable and ordered",
+      "UDP is connectionless: datagrams are sent with no handshake and no delivery guarantee",
+      "TCP example: HTTP, HTTPS or SSH",
+      "UDP example: DNS queries or streaming",
+      "The handshake confirms both sides are reachable and agrees the starting numbers used for ordering and acknowledgement"
+     ],
+     "modelAnswer": "TCP sets up a connection first using a three-way handshake: the client sends SYN, the server answers SYN-ACK, the client replies ACK. That confirms both sides can hear each other and agrees the sequence numbers used to order data. After that TCP acknowledges data and retransmits anything lost, so applications such as HTTP, HTTPS and SSH get a reliable, ordered stream. UDP has no handshake and no delivery guarantee: each datagram is sent on its own, so it is lighter and faster. DNS queries and streaming use it because a lost query can simply be repeated and speed matters more. So 'both need a handshake' is wrong: only TCP does."
+    },
+    {
+     "id": "s5q4",
+     "type": "mc",
+     "area": "Networking",
+     "prompt": "How many IP addresses does a /24 network contain in total, before reserving any for the network, broadcast or gateway?",
+     "options": [
+      "24",
+      "254",
+      "256",
+      "65,536"
+     ],
+     "answer": 2,
+     "explain": "A /24 fixes 24 of the 32 bits, leaving 8 bits for hosts: 2 to the power 8 = 256. After the network address and broadcast address are set aside, 254 are usable, and Docker also takes one for the gateway."
+    },
+    {
+     "id": "s5q5",
+     "type": "text",
+     "area": "Networking",
+     "prompt": "Walk through the path of `curl http://localhost:8080` from your Mac into an nginx container started with `-p 8080:80`. Then explain why `curl http://172.17.0.2` (the container's IP) fails from your Mac.",
+     "keyPoints": [
+      "curl connects to port 8080 on the Mac itself",
+      "Docker Desktop forwards that port into its Linux VM",
+      "NAT rules inside the VM redirect it to the container's IP and port 80 over the bridge",
+      "nginx answers and the reply comes back along the same path",
+      "Container IPs live on a private network inside the VM",
+      "macOS has no route to that network, so only published ports are reachable"
+     ],
+     "modelAnswer": "curl connects to port 8080 on the Mac. Docker Desktop forwards that port into its Linux VM, where Docker's NAT rules redirect it to the container's IP and port 80 across the bridge network. nginx replies and the answer returns along the same path. The address 172.17.0.2 belongs to a private bridge network that exists only inside the VM, and macOS has no route to it, so the request goes nowhere. That is why published ports are the way in from the Mac, and why container to container traffic should use the container's own port, not the published one."
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "month": 1,
+   "title": "Inter-Container Communication and Service Discovery",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": true,
+   "videos": [
+    {
+     "title": "Search: Docker custom bridge network DNS container name resolution",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+user+defined+bridge+network+dns+container+name+resolution",
+     "verified": false
+    },
+    {
+     "title": "Search: Docker connection refused vs timeout vs could not resolve host",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=connection+refused+vs+timeout+vs+could+not+resolve+host+explained",
+     "verified": false
+    },
+    {
+     "title": "Search: Docker container service listening on localhost 127.0.0.1 vs 0.0.0.0",
+     "channel": "search results",
+     "url": "https://www.youtube.com/results?search_query=docker+container+listening+127.0.0.1+vs+0.0.0.0+explained",
+     "verified": false
+    }
+   ],
+   "lesson": {
+    "objective": "Make containers find each other by name, and diagnose a failed connection by recognising whether the problem is name resolution, reachability or the port.",
+    "explain": [
+     "On the default bridge, containers can only reach each other by IP address, and IPs change when containers restart, so hard-coding them is fragile. A user-defined bridge (made with `docker network create`) adds automatic DNS: Docker runs an embedded DNS server at 127.0.0.11 and points each container's /etc/resolv.conf at it. Ask for `web` and it answers with web's current IP. That is service discovery: you ask by name, and the platform keeps the name pointing at the right place. It also answers for network aliases, and anything else is forwarded to the outside DNS.",
+     "Networks are also walls. Containers on different user-defined networks cannot see each other unless one of them is connected to both (`docker network connect`). That is useful on purpose: a database can sit on a back-end network that only the API joins, so nothing else can even resolve its name.",
+     "A failed connection falls into one of three symptoms, and each one has a different first check. 'Name does not resolve' (busybox: `bad address 'web'`) means the lookup failed: wrong name, a typo, different network, or the default bridge. 'Connection refused' means the name and IP are fine and the machine answered, but nothing is listening on that port: wrong port, service not started, or bound to the wrong address. A timeout means packets vanish: wrong IP, no route, a firewall or policy, or a different network when connecting by IP.",
+     "One refusal is easy to miss. A service bound to 127.0.0.1 inside its container is reachable only from inside that container, so other containers get 'connection refused' even though the service is running. You saw this with port publishing in the diagnostic (question 10). The fix is to bind to 0.0.0.0, and the proof is `netstat -ltn` inside the server container, which shows the address it really listens on.",
+     "Finally, a name can map to more than one container. If several containers share a network alias, a DNS lookup returns several addresses, which is a very basic form of load spreading. Compose and Kubernetes build their service names on this same idea."
+    ],
+    "diagram": " client:  wget http://web:80\n    |\n    v   1. Resolve \"web\"   -- fails -->  bad address 'web'          => NAME problem\n    |                                    (typo? different network? default bridge?)\n    v ok: 172.18.0.2\n    v   2. Reach the IP     -- no answer -> TIMEOUT                  => path problem\n    |                                    (wrong IP, no route, policy, other network by IP)\n    v ok\n    v   3. TCP connect :80  -- refused --> Connection refused        => nobody listening\n    |                                    (wrong port? service down? bound to 127.0.0.1 only?)\n    v ok\n    v   4. HTTP reply: 200 OK  (or an application error: 404, 500 ...)\n\n  user-defined network \"lab-net\"             default \"bridge\"\n  +-------------------------------+         +---------------------------+\n  |  web   <- name lookup ->  client |         |  web      client          |\n  |  embedded DNS at 127.0.0.11   |         |  IP addresses only        |\n  +-------------------------------+         +---------------------------+\n\n  net-front: [frontend] -- [api] -- net-back: [db]       frontend cannot even resolve \"db\"",
+    "realWork": "Docker Compose and Kubernetes both rely on the same pattern: services call each other by name (`db`, `api`) rather than by IP. 'Service cannot connect' is among the most common tickets in any platform team, and nearly every case is a wrong name, a wrong port, a service bound to localhost, or two things on different networks. Telling unresolved from refused from timed-out in thirty seconds, and knowing the first check for each, shortens incidents more than any other single habit.",
+    "tasks": [
+     "PREDICT, then run: `docker network create lab-net`, `docker run -d --name web --network lab-net nginx:alpine`, then `docker run --rm --network lab-net alpine wget -qO- -T 3 http://web`. What do you expect to see? Then run `docker run --rm --network lab-net alpine cat /etc/resolv.conf`. What nameserver is listed, and what is it?",
+     "Run `docker run --rm --network lab-net alpine nslookup web` and compare the address with `docker inspect web`. Then `docker restart web` and look up the name again. Did the IP change? Did the name keep working?",
+     "Prove the default bridge has no name resolution: start `web-default` on the default bridge (no --network flag), then from an alpine container on the default bridge fetch `http://web-default`. Record the exact error message.",
+     "Isolation: create `other-net` and run a client on it. PREDICT whether it can reach `web` by name, then test. Next run `docker network connect other-net web` and test again. Explain what changed and why.",
+     "Aliases: start `api1` and `api2` (both nginx:alpine) on lab-net with the same `--network-alias api`. Run `nslookup api` from a client. How many addresses come back, and what could you use that for?",
+     "BROKEN 1: `docker run -d --name svc1 --network lab-net python:3-alpine python -m http.server 8000 --bind 127.0.0.1`. From a client on lab-net run `wget -qO- -T 3 http://svc1:8000`. Write the symptom word for word. Use `docker exec svc1 netstat -ltn` to find the cause, fix it by recreating the container, and verify.",
+     "BROKEN 2: from a client on lab-net run `wget -qO- -T 3 http://web:8080`. Record the symptom word for word. Use `docker exec web netstat -ltn` to prove which port nginx really listens on.",
+     "BROKEN 3: try `wget -qO- -T 3 http://wbe` (a typo). Record the symptom. Then build a three-row table in your notes: symptom, what it means, and the first thing you check, for the three broken cases."
+    ],
+    "expected": "The first fetch prints the nginx welcome page, and resolv.conf shows a nameserver of 127.0.0.11 (Docker's embedded DNS). nslookup returns web's IP; after a restart the IP may or may not change, but the name keeps resolving. On the default bridge, the name lookup fails with a bad-address message. The client on other-net cannot resolve `web` until `web` is connected to other-net. Two containers sharing an alias give two addresses. BROKEN 1 and BROKEN 2 both end in a 'connection refused' style message, but for different reasons, and netstat shows the evidence in each. The typo gives a bad-address message, which is a different symptom from refused.",
+    "failureModes": [
+     "Expecting name resolution on the default bridge",
+     "Forgetting `--network lab-net` on the client container",
+     "Testing names from your Mac, which does not use Docker's DNS",
+     "Mixing up the container name, the image name and the hostname",
+     "Assuming a restarted container keeps its IP",
+     "busybox wget flags: `-q` quiet, `-O-` print to stdout, `-T 3` three-second timeout"
+    ],
+    "troubleshooting": [
+     "A client says `bad address 'db'` although the db container is running. Give four possible causes, with a command that tests each one.",
+     "Which of the three symptoms proves that the target machine answered? Which suggests packets are being dropped?",
+     "Why does http://web work between containers but fail from your Mac, even though both are on the same machine?",
+     "The service is bound to 127.0.0.1 inside its container. Why does the symptom look like a port problem?"
+    ],
+    "completion": [
+     "You predicted, tested and explained each result",
+     "You can name the three failure symptoms and the first check for each, without notes",
+     "You diagnosed the localhost-only service with netstat and fixed it",
+     "You can explain what 127.0.0.11 is",
+     "Cleanup verified",
+     "notes.md with your symptom table committed under week1/session6/"
+    ],
+    "cleanup": [
+     "docker rm -f web web-default api1 api2 svc1",
+     "docker network rm lab-net other-net",
+     "docker ps -a",
+     "docker network ls   # only bridge, host, none expected"
+    ],
+    "evidence": "week1/session6/notes.md with the symptom table (symptom, meaning, first check), the exact error messages you saw, and the netstat evidence for the localhost-only service"
+   },
+   "quiz": [
+    {
+     "id": "s6q1",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Containers on a user-defined network can reach each other by name, but on the default bridge they cannot. Why?",
+     "options": [
+      "Names only work for containers started with -p",
+      "User-defined networks include Docker's embedded DNS server; the default bridge does not provide name resolution",
+      "The default bridge blocks all traffic between containers",
+      "Names require the containers to run as root"
+     ],
+     "answer": 1,
+     "explain": "User-defined networks run an embedded DNS service (127.0.0.11) that knows the container names and aliases on that network. The default bridge predates it and only supports IP addresses."
+    },
+    {
+     "id": "s6q2",
+     "type": "mc",
+     "area": "Networking",
+     "prompt": "A client prints `wget: bad address 'web'`. Which step of the connection failed?",
+     "options": [
+      "The TCP connection was refused",
+      "The HTTP server returned an error page",
+      "The name could not be resolved to an IP address",
+      "The connection timed out after reaching the server"
+     ],
+     "answer": 2,
+     "explain": "bad address means the lookup itself failed, before any connection was attempted. Check the name for typos, and check that client and target share a user-defined network."
+    },
+    {
+     "id": "s6q3",
+     "type": "text",
+     "area": "Networking",
+     "prompt": "Compare the three failure symptoms 'name does not resolve', 'connection refused' and 'timeout'. For each, say what it tells you and what you would check first.",
+     "keyPoints": [
+      "Name does not resolve: the DNS lookup failed before any connection",
+      "Check the name for typos, the network membership, and whether you are on the default bridge",
+      "Connection refused: the host answered, but nothing is listening on that port",
+      "Check the port, whether the service is running, and its bind address (127.0.0.1 versus 0.0.0.0)",
+      "Timeout: packets are disappearing",
+      "Check the IP, routes, network membership by IP, and firewall or policy rules"
+     ],
+     "modelAnswer": "Name does not resolve means the lookup failed, so no connection was even attempted: check the spelling, whether both containers are on the same user-defined network, and that it is not the default bridge. Connection refused means the name and IP worked and the machine replied that nothing listens on that port: check the port number, that the service is actually running, and which address it is bound to. A timeout means packets get no answer at all: check that the IP is right, that there is a route, that the two are on connected networks, and whether a firewall or policy is dropping traffic. Each symptom points at a different layer, so reading it correctly saves a lot of random poking."
+    },
+    {
+     "id": "s6q4",
+     "type": "mc",
+     "area": "Networking",
+     "prompt": "A web service inside its container listens on 127.0.0.1:8000. Another container on the same network gets 'connection refused'. What is the correct fix?",
+     "options": [
+      "Publish the port with -p on the other container",
+      "Make the service listen on 0.0.0.0 (or the container's own address)",
+      "Move both containers to the default bridge",
+      "Run the service as root"
+     ],
+     "answer": 1,
+     "explain": "127.0.0.1 inside a container refers only to that container. Other containers connect to its network address, where nothing listens. Binding to 0.0.0.0 fixes it. Publishing a port does not help container to container traffic and the default bridge does not change the bind address."
+    },
+    {
+     "id": "s6q5",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "You have a frontend, an API and a database. Design the Docker networks so that only the API can talk to the database, and explain how name resolution and security work in your design.",
+     "keyPoints": [
+      "Two user-defined networks, for example front and back",
+      "The frontend joins only the front network, the database only the back network",
+      "The API is connected to both networks",
+      "Names resolve only between containers that share a network, so the frontend cannot resolve or reach the database",
+      "Do not publish the database port to the host",
+      "Smaller exposure: least privilege, limited blast radius"
+     ],
+     "modelAnswer": "Create two user-defined networks, front and back. Put the frontend on front, the database on back, and connect the API to both (`--network` at start plus `docker network connect`). Docker's DNS only answers for names on shared networks, so the frontend can resolve and reach the API, the API can resolve and reach the database, and the frontend cannot even look up the database. The database port is not published to the host. This limits exposure: if the frontend is compromised, the attacker still has no network path to the database, which is the same least-privilege idea Kubernetes network policies implement later."
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "month": 1,
+   "title": "Week 1 Troubleshooting Lab + mini incident report",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": true,
+   "videos": [],
+   "lesson": {
+    "objective": "Diagnose four unseen failures using only a repeatable method, then communicate them the way an on-call engineer would: an incident write-up and a stakeholder update.",
+    "explain": [
+     "There is no new theory today. This is the Week 1 exam, and it is deliberately like real work: you get a symptom, not a cause. The method is a loop. Observe the exact symptom (the words on the screen, not 'it is broken'). Form one hypothesis and name the layer it belongs to: process, permissions, signals, or network. Run one test that can prove it wrong. State the cause in one sentence. Fix it at the right layer, verify, and write down how to prevent it.",
+     "Your first-minute triage questions are the same every time: Is it running, and with what exit code (`docker ps -a`)? What does it say (`docker logs`)? Who am I and what can I touch (`id`, `ls -ld`)? Can I reach it, and which of the three symptoms do I get (name, refused, timeout)? What is it actually listening on (`netstat -ltn`)? What does Docker believe (`docker inspect`)? You have used every one of these tools this week.",
+     "Rules for the lab: time-box each scenario to about ten minutes. Write down your dead ends as well as your conclusions, because a dead end shows your method and is useful evidence. Use your own notes freely, but do not search for the specific scenario's answer. If you are stuck after ten minutes, write what you know and move on; we will go through them together.",
+     "Communication is half of incident work. A good incident write-up is short, factual and blameless: what happened, who or what it affected, a timeline, the root cause in one sentence, how it was fixed, and what prevents a repeat. A good stakeholder update comes first and speaks plainly: what is affected, what you know and are doing, and when the next update will arrive. No commands, no jargon, no blame."
+    ],
+    "diagram": " OBSERVE ---> HYPOTHESIZE ---> TEST (one command) ---> CONCLUDE (one sentence)\n   ^                                                          |\n   |                 wrong? back to HYPOTHESIZE <-------------+\n   |                                                          |\n   +-- exact symptom, not \"it's broken\"            right? FIX -> VERIFY -> PREVENT -> WRITE UP\n\n TRIAGE QUESTIONS (first minute)\n   running? exit code?   docker ps -a\n   what does it say?     docker logs <c>\n   who am I? what can I touch?   id ; ls -ld <path and parents>\n   reachable?            name / refused / timeout  (Session 6 symptom map)\n   listening where?      netstat -ltn  (inside the server container)\n   what does Docker think?   docker inspect <c>\n\n INCIDENT UPDATE SHAPE\n   [Impact in plain words] -> [What we know / doing] -> [Next update at HH:MM]",
+    "realWork": "This is what a first on-call response looks like: an alert fires, you triage, mitigate, communicate and follow up. Being methodical beats being clever. People who can say 'here is the symptom, here is my hypothesis, here is the test, here is the evidence' are the ones trusted with production, and the written update is what stakeholders and managers actually see of your work.",
+    "tasks": [
+     "Create `week1/session7/incident-notes.md`. For every scenario record: the commands you ran, the exact output, your hypothesis, the test, the evidence, the cause in one sentence, the fix and the prevention. Time-box each scenario to about ten minutes.",
+     "SCENARIO A, 'web is up but a client cannot reach it': `docker network create net-a`, `docker network create net-b`, `docker run -d --name web --network net-a nginx:alpine`, then `docker run --rm --network net-b alpine wget -qO- -T 3 http://web`. Diagnose it, and fix it without recreating `web`.",
+     "SCENARIO B, 'the site is published but returns nothing': `docker run -d --name site -p 8080:8080 nginx:alpine`, then `curl -sS http://localhost:8080`. Record exactly what curl prints. Diagnose using `docker port site` and `docker exec site netstat -ltn`, then fix it.",
+     "SCENARIO C, 'the job cannot write its output': `docker volume create lab-data`, then `docker run --rm --user 1000:1000 -v lab-data:/data alpine sh -c 'echo done > /data/result.txt'`. Diagnose using only `id` and `ls -ld`. Fix it two different ways and say which you would choose for a real application.",
+     "SCENARIO D, 'redeploys take forever': `docker run -d --name worker alpine sh -c 'sleep 300; echo finished'`, then `time docker stop worker`. Find out why it behaves this way and read the exit code. Fix it two different ways, keeping the 300-second sleep.",
+     "Write a mini incident report (200 words or fewer) for the scenario you found hardest, with these headings: Title, Impact, Timeline (use real times), Root cause (one sentence), Detection, Resolution, Prevention.",
+     "Write a three-sentence stakeholder update for the same scenario, as if sent while it was still broken. Plain language, no commands, include when the next update will come. Finish with a short Week 1 retrospective: three things you can now do on your own and the three biggest gaps you still have."
+    ],
+    "expected": "A: the client fails quickly with a name-resolution style error. B: curl gets no proper HTTP response, an empty reply or a reset (record exactly which). C: the write fails with a permission error. D: the stop takes noticeably longer than a healthy container would, and the exit code is not 0. In every case, one of your triage commands shows the cause plainly. The causes are not stated here on purpose: they are revealed in the quiz once you have answered.",
+    "failureModes": [
+     "Spending thirty minutes on one scenario instead of time-boxing",
+     "Changing several things at once, so you cannot say which change fixed it",
+     "Fixing the symptom (for example chmod 777) without stating the cause",
+     "Writing 'it was a networking problem' instead of a one-sentence cause",
+     "Forgetting to verify the fix with the original failing command",
+     "Writing the stakeholder update with commands and jargon"
+    ],
+    "troubleshooting": [
+     "For each scenario, which single command first showed you something useful, and what did it show?",
+     "Which scenario did you misdiagnose first, and what made you change your mind?",
+     "If these four failed at once during a deployment, in what order would you tackle them, and why?"
+    ],
+    "completion": [
+     "All four scenarios diagnosed, each with a one-sentence cause",
+     "Two fixes for scenarios C and D, with a justified choice where asked",
+     "Every fix verified with the original failing command",
+     "Incident report and stakeholder update written",
+     "Retrospective written (three strengths, three gaps)",
+     "Cleanup verified and notes.md committed under week1/session7/"
+    ],
+    "cleanup": [
+     "docker rm -f web site worker",
+     "docker volume rm lab-data",
+     "docker network rm net-a net-b",
+     "docker ps -a",
+     "docker volume ls",
+     "docker network ls   # only bridge, host, none expected"
+    ],
+    "evidence": "week1/session7/incident-notes.md covering all four scenarios, the incident report, the stakeholder update and the Week 1 retrospective"
+   },
+   "quiz": [
+    {
+     "id": "s7q1",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Scenario A: a client container on one network cannot reach `web` by name. What is the cause, what are two ways to fix it, and which would you pick?",
+     "keyPoints": [
+      "The client and web are on different user-defined networks (net-b versus net-a)",
+      "Docker's DNS only resolves names on networks the container shares",
+      "Fix: `docker network connect net-b web` (or net-a for the client)",
+      "Fix: run the client on net-a, or design both onto one shared network",
+      "Prefer the smallest exposure: connect only the containers that must talk"
+     ],
+     "modelAnswer": "The client is on net-b and web is on net-a. User-defined networks are isolated, and Docker's embedded DNS only answers for names on networks the container belongs to, so the lookup fails with a bad-address error. Fix options: connect web to net-b with `docker network connect net-b web`, or start the client on net-a. In a real design I would put only the containers that need to talk on a shared network and keep everything else separate, rather than connecting everything to everything."
+    },
+    {
+     "id": "s7q2",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Scenario B: `docker run -d -p 8080:8080 nginx:alpine`, then `curl localhost:8080` returns an empty reply or a reset. What is the most likely cause?",
+     "options": [
+      "nginx crashed on start",
+      "The mapping sends traffic to container port 8080, but nginx listens on port 80 inside the container",
+      "Port 8080 is blocked by macOS",
+      "nginx:alpine cannot be published"
+     ],
+     "answer": 1,
+     "explain": "-p 8080:8080 forwards to port 8080 in the container, where nothing listens, because nginx uses 80. `netstat -ltn` inside the container shows the real port. The fix is -p 8080:80."
+    },
+    {
+     "id": "s7q3",
+     "type": "text",
+     "area": "Linux",
+     "prompt": "Scenario C: a container running as UID 1000 gets 'Permission denied' writing to a new named volume mounted at /data. Explain how you would diagnose it using only id and ls -ld, give the cause in one sentence, and give two fixes with the one you would choose for production.",
+     "keyPoints": [
+      "id shows the process runs as UID 1000",
+      "ls -ld /data shows it is owned by root with mode 755",
+      "UID 1000 counts as others, which have no write bit",
+      "Fix: create and chown the directory in the image, or fix ownership at start-up",
+      "Fix: align the user or UID, or use a different group arrangement or volume options",
+      "Avoid chmod 777 and avoid running as root"
+     ],
+     "modelAnswer": "`id` shows UID 1000 and `ls -ld /data` shows a directory owned by root:root with mode 755. UID 1000 is neither the owner nor in the group, so it falls under others, which only have read and execute, so the write is refused. Fixes: create the directory in the image with the right owner (RUN mkdir and chown to the app user), or fix ownership once at start-up before dropping privileges; or run the container with a UID that matches the volume's owner. For production I would bake the ownership into the image so every deployment behaves the same. chmod 777 and running as root both hide the problem and remove protection."
+    },
+    {
+     "id": "s7q4",
+     "type": "mc",
+     "area": "Docker",
+     "prompt": "Scenario D: `docker stop` takes about 10 seconds and the exit code is 137. Which is the best explanation?",
+     "options": [
+      "The container ran out of memory",
+      "PID 1 is a shell that ignored SIGTERM, so Docker sent SIGKILL after the grace period",
+      "The image was too large",
+      "The volume was read-only"
+     ],
+     "answer": 1,
+     "explain": "The command is `sh -c 'sleep 300; echo finished'`, so sh is PID 1 and has no SIGTERM handler. Docker waits 10 seconds and then sends SIGKILL, hence 137. An out-of-memory kill also gives 137, but it happens when memory runs out, not after exactly the stop grace period. Fixes: `--init`, or a `trap` in the script, or exec'ing a process that handles the signal."
+    },
+    {
+     "id": "s7q5",
+     "type": "text",
+     "area": "Docker",
+     "prompt": "Write a three-sentence stakeholder update for Scenario A, as if it is still happening. Then say what makes it a good update.",
+     "keyPoints": [
+      "Impact stated in plain words (a service cannot reach another)",
+      "What is known and what is being done, without blame",
+      "When the next update will come",
+      "No commands or jargon",
+      "Short and factual"
+     ],
+     "modelAnswer": "Example: 'Since 14:05 the reporting service has been unable to reach the web service, so new reports are not loading; the web service itself is running normally. We have found that the two services were placed on separate networks during this morning's change, and we are reconnecting them now. Next update at 14:30, or sooner if it is fixed.' It works because it opens with the impact in plain words, says what is known and what is being done without blaming anyone, gives a time for the next update, and contains no commands or jargon."
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "month": 1,
+   "title": "Processes and Resources: ps, top, free, df, du in containers",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Processes and Resources tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Processes+and+Resources+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 9,
+   "month": 1,
+   "title": "Logs, Environment Variables, docker logs/exec/inspect",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Logs, Environment Variables, docker logs/exec/inspect tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Logs%2C+Environment+Variables%2C+docker+logs%2Fexec%2Finspect+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 10,
+   "month": 1,
+   "title": "Python Baseline Diagnostic (files, JSON, errors, functions)",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 11,
+   "month": 1,
+   "title": "Volumes, Bind Mounts and Disk Exhaustion",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Volumes, Bind Mounts and Disk Exhaustion tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Volumes%2C+Bind+Mounts+and+Disk+Exhaustion+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 12,
+   "month": 1,
+   "title": "Memory and CPU Limits, OOM kills",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Memory and CPU Limits, OOM kills tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Memory+and+CPU+Limits%2C+OOM+kills+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 13,
+   "month": 1,
+   "title": "Python: subprocess safely, wrap the docker CLI",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Python tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Python+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 14,
+   "month": 1,
+   "title": "Week 2 Troubleshooting Lab",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 15,
+   "month": 1,
+   "title": "IP Addresses, Subnets and CIDR",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: IP Addresses, Subnets and CIDR tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=IP+Addresses%2C+Subnets+and+CIDR+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 16,
+   "month": 1,
+   "title": "Routing: ip route, default gateway, broken-route lab",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Routing tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Routing+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 17,
+   "month": 1,
+   "title": "DNS Deep Dive: resolv.conf, dig, nslookup",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: DNS Deep Dive tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=DNS+Deep+Dive+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 18,
+   "month": 1,
+   "title": "Ports, Sockets, TCP vs UDP, ss, localhost-only listeners",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Ports, Sockets, TCP vs UDP, ss, localhost-only listeners tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Ports%2C+Sockets%2C+TCP+vs+UDP%2C+ss%2C+localhost-only+listeners+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 19,
+   "month": 1,
+   "title": "HTTP and HTTPS: curl, headers, openssl s_client",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: HTTP and HTTPS tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=HTTP+and+HTTPS+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 20,
+   "month": 1,
+   "title": "tcpdump, NAT and what port publishing really does",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: tcpdump, NAT and what port publishing really does tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=tcpdump%2C+NAT+and+what+port+publishing+really+does+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 21,
+   "month": 1,
+   "title": "Week 3 Network Incident Lab",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Network Incident tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Network+Incident+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 22,
+   "month": 1,
+   "title": "Dockerfile Construction and Build Cache",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Dockerfile Construction and Build Cache tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Dockerfile+Construction+and+Build+Cache+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 23,
+   "month": 1,
+   "title": "Multi-stage Builds, Image Size, Non-root Users",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Multi-stage Builds, Image Size, Non-root Users tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Multi-stage+Builds%2C+Image+Size%2C+Non-root+Users+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 24,
+   "month": 1,
+   "title": "ENTRYPOINT vs CMD, Env Vars, HEALTHCHECK",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: ENTRYPOINT vs CMD, Env Vars, HEALTHCHECK tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=ENTRYPOINT+vs+CMD%2C+Env+Vars%2C+HEALTHCHECK+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 25,
+   "month": 1,
+   "title": "Containerize a Small Python Service",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Containerize a Small Python Service tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Containerize+a+Small+Python+Service+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 26,
+   "month": 1,
+   "title": "Docker Compose: two services talking by name",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Docker Compose tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Docker+Compose+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 27,
+   "month": 1,
+   "title": "Month 1 Troubleshooting Capstone Lab",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Month 1 Troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Month+1+Troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 28,
+   "month": 1,
+   "title": "Month 1 Assessment, Review, STAR story, repo cleanup",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 29,
+   "month": 2,
+   "title": "Python project layout: modules, packages, venv, pyproject",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Python project layout tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Python+project+layout+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 30,
+   "month": 2,
+   "title": "Type hints, dataclasses, validating the capstone spec (YAML/JSON)",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Type hints, dataclasses, validating the capstone spec tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Type+hints%2C+dataclasses%2C+validating+the+capstone+spec+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 31,
+   "month": 2,
+   "title": "Exceptions and meaningful error messages",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Exceptions and meaningful error messages tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Exceptions+and+meaningful+error+messages+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 32,
+   "month": 2,
+   "title": "Logging done properly: levels, structured output",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Logging done properly tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Logging+done+properly+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 33,
+   "month": 2,
+   "title": "Configuration management: env vars, config files, defaults",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Configuration management tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Configuration+management+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 34,
+   "month": 2,
+   "title": "pytest fundamentals: first tests for the spec validator",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: pytest fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=pytest+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 35,
+   "month": 2,
+   "title": "Weekly Review: refactor and self code-review",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Review tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Review+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 36,
+   "month": 2,
+   "title": "CLI development: argparse/typer, build 'platformctl validate'",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: CLI development tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=CLI+development+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 37,
+   "month": 2,
+   "title": "subprocess risks: shell injection, timeouts, return codes",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: subprocess risks tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=subprocess+risks+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 38,
+   "month": 2,
+   "title": "File and process automation, idempotent operations",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: File and process automation, idempotent operations tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=File+and+process+automation%2C+idempotent+operations+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 39,
+   "month": 2,
+   "title": "Idempotency, retries, timeouts and exponential backoff",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Idempotency, retries, timeouts and exponential backoff tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Idempotency%2C+retries%2C+timeouts+and+exponential+backoff+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 40,
+   "month": 2,
+   "title": "HTTP/REST fundamentals: methods, status codes, headers (curl)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: HTTP/REST fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=HTTP%2FREST+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 41,
+   "month": 2,
+   "title": "Python requests: calling a REST API with proper error handling",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Python requests tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Python+requests+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 42,
+   "month": 2,
+   "title": "Weekly Lab: mocking external APIs with pytest and unittest.mock",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 43,
+   "month": 2,
+   "title": "Build a small REST API that accepts the environment spec",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Build a small REST API that accepts the environment spec tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Build+a+small+REST+API+that+accepts+the+environment+spec+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 44,
+   "month": 2,
+   "title": "API validation, error responses, OpenAPI docs",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: API validation, error responses, OpenAPI docs tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=API+validation%2C+error+responses%2C+OpenAPI+docs+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 45,
+   "month": 2,
+   "title": "Secure credential handling: env, secret files, secret scanning",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Secure credential handling tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Secure+credential+handling+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 46,
+   "month": 2,
+   "title": "Concurrency basics: threads vs asyncio vs processes",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Concurrency basics tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Concurrency+basics+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 47,
+   "month": 2,
+   "title": "Dockerfile for the API: layers, cache, slim base",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Dockerfile for the API tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Dockerfile+for+the+API+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 48,
+   "month": 2,
+   "title": "Multi-stage build, non-root user, .dockerignore",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Multi-stage build, non-root user, .dockerignore tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Multi-stage+build%2C+non-root+user%2C+.dockerignore+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 49,
+   "month": 2,
+   "title": "Weekly Troubleshooting: broken build and unhealthy container",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 50,
+   "month": 2,
+   "title": "Docker Compose: API + worker + datastore",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Docker Compose tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Docker+Compose+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 51,
+   "month": 2,
+   "title": "Compose networks, service discovery, healthcheck-based startup order",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Compose networks, service discovery, healthcheck-based startup order tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Compose+networks%2C+service+discovery%2C+healthcheck-based+startup+order+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 52,
+   "month": 2,
+   "title": "Compose volumes, env files, secrets",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Compose volumes, env files, secrets tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Compose+volumes%2C+env+files%2C+secrets+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 53,
+   "month": 2,
+   "title": "Container logging and log drivers",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Container logging and log drivers tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Container+logging+and+log+drivers+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 54,
+   "month": 2,
+   "title": "Resource limits, restart policies, graceful shutdown in Python",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Resource limits, restart policies, graceful shutdown in Python tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Resource+limits%2C+restart+policies%2C+graceful+shutdown+in+Python+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 55,
+   "month": 2,
+   "title": "Image scanning fundamentals (Trivy) and fixing findings",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Image scanning fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Image+scanning+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 56,
+   "month": 2,
+   "title": "Weekly Lab: broken multi-service Compose stack",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 57,
+   "month": 2,
+   "title": "Capstone local phase: requirements doc + architecture diagram + first ADR",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 58,
+   "month": 2,
+   "title": "Month 2 Assessment: independently containerize and troubleshoot a multi-service Python app",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 59,
+   "month": 3,
+   "title": "Why Kubernetes exists; architecture overview",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Why Kubernetes exists; architecture overview tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Why+Kubernetes+exists%3B+architecture+overview+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 60,
+   "month": 3,
+   "title": "Install kubectl and kind; create 1 control-plane + 2 worker cluster",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Install kubectl and kind; create 1 control-plane + 2 worker cluster tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Install+kubectl+and+kind%3B+create+1+control-plane+%2B+2+worker+cluster+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 61,
+   "month": 3,
+   "title": "kubectl fundamentals: contexts, get/describe, explain, api-resources",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes kubectl fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+kubectl+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 62,
+   "month": 3,
+   "title": "Pods: lifecycle, phases, restart policy",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Pods tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Pods+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 63,
+   "month": 3,
+   "title": "Pods deeper: multi-container, init containers, sidecars",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Pods deeper tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Pods+deeper+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 64,
+   "month": 3,
+   "title": "Labels, selectors, annotations, namespaces",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Labels, selectors, annotations, namespaces tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Labels%2C+selectors%2C+annotations%2C+namespaces+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 65,
+   "month": 3,
+   "title": "Weekly Lab: Pod troubleshooting (ImagePullBackOff, CrashLoopBackOff)",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 66,
+   "month": 3,
+   "title": "ReplicaSets and Deployments",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes ReplicaSets and Deployments tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+ReplicaSets+and+Deployments+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 67,
+   "month": 3,
+   "title": "Rolling updates, rollout status, rollback",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Rolling updates, rollout status, rollback tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Rolling+updates%2C+rollout+status%2C+rollback+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 68,
+   "month": 3,
+   "title": "Services: ClusterIP, NodePort, endpoints",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Services tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Services+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 69,
+   "month": 3,
+   "title": "Cluster DNS and service discovery (CoreDNS)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Cluster DNS and service discovery tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Cluster+DNS+and+service+discovery+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 70,
+   "month": 3,
+   "title": "ConfigMaps",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes ConfigMaps tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+ConfigMaps+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 71,
+   "month": 3,
+   "title": "Secrets (and why base64 is not encryption)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Secrets tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Secrets+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 72,
+   "month": 3,
+   "title": "Weekly Lab: broken Services (selector and port mismatches)",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 73,
+   "month": 3,
+   "title": "Probes: liveness, readiness, startup",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Probes tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Probes+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 74,
+   "month": 3,
+   "title": "Requests, limits and QoS classes",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Requests, limits and QoS classes tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Requests%2C+limits+and+QoS+classes+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 75,
+   "month": 3,
+   "title": "Jobs and CronJobs",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Jobs and CronJobs tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Jobs+and+CronJobs+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 76,
+   "month": 3,
+   "title": "DaemonSets",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes DaemonSets tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+DaemonSets+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 77,
+   "month": 3,
+   "title": "StatefulSets and headless Services",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes StatefulSets and headless Services tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+StatefulSets+and+headless+Services+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 78,
+   "month": 3,
+   "title": "Namespaces, ResourceQuota, LimitRange",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Namespaces, ResourceQuota, LimitRange tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Namespaces%2C+ResourceQuota%2C+LimitRange+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 79,
+   "month": 3,
+   "title": "Weekly Lab: resource pressure (OOMKilled, Pending)",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 80,
+   "month": 3,
+   "title": "Load local images into kind; deploy the capstone API",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Load local images into kind; deploy the capstone API tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Load+local+images+into+kind%3B+deploy+the+capstone+API+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 81,
+   "month": 3,
+   "title": "Ingress basics and the Gateway API concept",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Ingress basics and the Gateway API concept tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Ingress+basics+and+the+Gateway+API+concept+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 82,
+   "month": 3,
+   "title": "kubectl productivity: JSONPath, dry-run, imperative vs declarative",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes kubectl productivity tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+kubectl+productivity+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 83,
+   "month": 3,
+   "title": "YAML hygiene: kubectl diff/apply, server-side apply, kubeconfig",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes YAML hygiene tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+YAML+hygiene+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 84,
+   "month": 3,
+   "title": "Systematic debugging with events, logs, describe",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Systematic debugging with events, logs, describe tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Systematic+debugging+with+events%2C+logs%2C+describe+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 85,
+   "month": 3,
+   "title": "Weekly Lab: five broken manifests",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 86,
+   "month": 3,
+   "title": "Helm fundamentals: charts, values, releases",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Helm fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Helm+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 87,
+   "month": 3,
+   "title": "Kustomize basics",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Kustomize basics tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Kustomize+basics+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 88,
+   "month": 3,
+   "title": "Month 3 Assessment: deploy, break and fix a multi-service app on kind (timed)",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 89,
+   "month": 4,
+   "title": "Control plane deep dive: API server, etcd, scheduler, controller manager",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Control plane deep dive tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Control+plane+deep+dive+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 90,
+   "month": 4,
+   "title": "Inspect the control plane in kind: static pod manifests, certificates",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Inspect the control plane in kind tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Inspect+the+control+plane+in+kind+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 91,
+   "month": 4,
+   "title": "kubelet, containerd and the CRI; crictl",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes kubelet, containerd and the CRI; crictl tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+kubelet%2C+containerd+and+the+CRI%3B+crictl+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 92,
+   "month": 4,
+   "title": "kubeadm concepts: init, join, upgrade flow (simulation limits noted)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes kubeadm concepts tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+kubeadm+concepts+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 93,
+   "month": 4,
+   "title": "Node maintenance: cordon, drain, uncordon, PodDisruptionBudgets",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Node maintenance tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Node+maintenance+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 94,
+   "month": 4,
+   "title": "etcd backup and restore",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes etcd backup and restore tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+etcd+backup+and+restore+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 95,
+   "month": 4,
+   "title": "Weekly Lab: maintenance and node-failure simulation",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 96,
+   "month": 4,
+   "title": "Scheduling basics: nodeSelector and node labels",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Scheduling basics tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Scheduling+basics+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 97,
+   "month": 4,
+   "title": "Taints and tolerations",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Taints and tolerations tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Taints+and+tolerations+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 98,
+   "month": 4,
+   "title": "Node affinity, pod affinity and anti-affinity",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Node affinity, pod affinity and anti-affinity tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Node+affinity%2C+pod+affinity+and+anti-affinity+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 99,
+   "month": 4,
+   "title": "Topology spread, priority and preemption",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Topology spread, priority and preemption tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Topology+spread%2C+priority+and+preemption+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 100,
+   "month": 4,
+   "title": "Static pods, manual scheduling, scheduler troubleshooting",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Static pods, manual scheduling, scheduler troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Static+pods%2C+manual+scheduling%2C+scheduler+troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 101,
+   "month": 4,
+   "title": "Autoscaling: HPA with metrics-server",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Autoscaling tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Autoscaling+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 102,
+   "month": 4,
+   "title": "Weekly Lab: scheduling puzzles",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 103,
+   "month": 4,
+   "title": "PersistentVolumes and PersistentVolumeClaims",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes PersistentVolumes and PersistentVolumeClaims tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+PersistentVolumes+and+PersistentVolumeClaims+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 104,
+   "month": 4,
+   "title": "StorageClasses and dynamic provisioning",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes StorageClasses and dynamic provisioning tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+StorageClasses+and+dynamic+provisioning+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 105,
+   "month": 4,
+   "title": "Volume types, access modes, reclaim policy",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Volume types, access modes, reclaim policy tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Volume+types%2C+access+modes%2C+reclaim+policy+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 106,
+   "month": 4,
+   "title": "StatefulSet with storage: data survives pod deletion",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes StatefulSet with storage tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+StatefulSet+with+storage+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 107,
+   "month": 4,
+   "title": "Storage troubleshooting: Pending PVC, mount errors",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Storage troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Storage+troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 108,
+   "month": 4,
+   "title": "RBAC fundamentals: Roles, ClusterRoles, bindings",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes RBAC fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+RBAC+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 109,
+   "month": 4,
+   "title": "ServiceAccounts, token handling, kubectl auth can-i",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes ServiceAccounts, token handling, kubectl auth can-i tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+ServiceAccounts%2C+token+handling%2C+kubectl+auth+can-i+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 110,
+   "month": 4,
+   "title": "Weekly Lab: least-privilege RBAC for the capstone TTL cleaner",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes++tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 111,
+   "month": 4,
+   "title": "Security contexts, non-root, capabilities, Pod Security Standards",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Security contexts, non-root, capabilities, Pod Security Standards tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Security+contexts%2C+non-root%2C+capabilities%2C+Pod+Security+Standards+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 112,
+   "month": 4,
+   "title": "NetworkPolicy concepts (and kind's default CNI limitation)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes NetworkPolicy concepts tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+NetworkPolicy+concepts+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 113,
+   "month": 4,
+   "title": "NetworkPolicy lab with an enforcing CNI",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes NetworkPolicy lab with an enforcing CNI tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+NetworkPolicy+lab+with+an+enforcing+CNI+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 114,
+   "month": 4,
+   "title": "kube-proxy, Service modes, ExternalName, headless Services",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes kube-proxy, Service modes, ExternalName, headless Services tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+kube-proxy%2C+Service+modes%2C+ExternalName%2C+headless+Services+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 115,
+   "month": 4,
+   "title": "CoreDNS configuration and DNS troubleshooting",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes CoreDNS configuration and DNS troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+CoreDNS+configuration+and+DNS+troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 116,
+   "month": 4,
+   "title": "Ingress / Gateway API routing and TLS",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: kubernetes Ingress / Gateway API routing and TLS tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=kubernetes+Ingress+%2F+Gateway+API+routing+and+TLS+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 117,
+   "month": 4,
+   "title": "CKA-style timed practice 1: cluster architecture + workloads",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 118,
+   "month": 4,
+   "title": "Month 4 Assessment: CKA-style mock on domains 1-3, gap review",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 119,
+   "month": 5,
+   "title": "Troubleshooting framework: app, node, control plane, network",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Troubleshooting framework tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Troubleshooting+framework+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 120,
+   "month": 5,
+   "title": "Node NotReady: kubelet down, disk/memory pressure (simulated)",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Node NotReady tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Node+NotReady+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 121,
+   "month": 5,
+   "title": "Control plane failure: broken static pod manifest, certificate expiry",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Control plane failure tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Control+plane+failure+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 122,
+   "month": 5,
+   "title": "Kubernetes network troubleshooting: DNS, Service, policy, CNI",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Kubernetes network troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Kubernetes+network+troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 123,
+   "month": 5,
+   "title": "Storage and scheduling troubleshooting",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Storage and scheduling troubleshooting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Storage+and+scheduling+troubleshooting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 124,
+   "month": 5,
+   "title": "Weekly Lab: three cluster incidents + postmortem",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 125,
+   "month": 5,
+   "title": "CKA-style timed practice 2: troubleshooting-heavy (30% domain)",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 126,
+   "month": 5,
+   "title": "Observability concepts: metrics, logs, traces, SLIs and SLOs",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Observability concepts tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Observability+concepts+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 127,
+   "month": 5,
+   "title": "Instrument a Python service with prometheus_client",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Instrument a Python service with prometheus_client tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Instrument+a+Python+service+with+prometheus_client+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 128,
+   "month": 5,
+   "title": "Prometheus scraping basics and essential PromQL (practical level)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Prometheus scraping basics and essential PromQL tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Prometheus+scraping+basics+and+essential+PromQL+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 129,
+   "month": 5,
+   "title": "Grafana: data source and first dashboard",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Grafana tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Grafana+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 130,
+   "month": 5,
+   "title": "Dashboard design: RED and USE methods, useful panels",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Dashboard design tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Dashboard+design+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 131,
+   "month": 5,
+   "title": "Grafana alerting: actionable alerts, reducing noise",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Grafana alerting tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Grafana+alerting+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 132,
+   "month": 5,
+   "title": "Weekly Lab: observability for the capstone in Compose",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 133,
+   "month": 5,
+   "title": "Prometheus + Grafana on kind via Helm",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Prometheus + Grafana on kind via Helm tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Prometheus+%2B+Grafana+on+kind+via+Helm+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 134,
+   "month": 5,
+   "title": "Kubernetes and container metrics: kube-state-metrics, cAdvisor, node exporter",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Kubernetes and container metrics tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Kubernetes+and+container+metrics+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 135,
+   "month": 5,
+   "title": "Lightweight logging with Loki in Grafana (optional, small)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Lightweight logging with Loki in Grafana tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Lightweight+logging+with+Loki+in+Grafana+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 136,
+   "month": 5,
+   "title": "SLIs, SLOs and the alert-response runbook for the capstone",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 137,
+   "month": 5,
+   "title": "Weekly Lab: incident drill from alert to diagnosis",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 138,
+   "month": 5,
+   "title": "Terraform fundamentals: providers, resources, state (local and Docker providers)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Terraform fundamentals tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Terraform+fundamentals+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 139,
+   "month": 5,
+   "title": "Terraform variables, outputs, modules, state and drift",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Terraform variables, outputs, modules, state and drift tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Terraform+variables%2C+outputs%2C+modules%2C+state+and+drift+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 140,
+   "month": 5,
+   "title": "Weekly Lab: Terraform-managed Docker/kind environment with verified destroy",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 141,
+   "month": 5,
+   "title": "AWS refresh and cost safety: Budgets, billing alerts, tagging, IAM least privilege (no resources)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: AWS refresh and cost safety tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=AWS+refresh+and+cost+safety+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 142,
+   "month": 5,
+   "title": "AWS architecture refresh: VPC, subnets, security groups, EC2, S3, IAM (diagrams first)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: AWS architecture refresh tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=AWS+architecture+refresh+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 143,
+   "month": 5,
+   "title": "OPTIONAL AWS lab: tiny Terraform deployment with TTL and verified destroy",
+   "focus": "OPTIONAL: needs your approval",
+   "focusCode": "O",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 144,
+   "month": 5,
+   "title": "AWS: Lambda, CloudWatch, CloudFormation vs Terraform (reading and diagrams)",
+   "focus": "Concept + lab",
+   "focusCode": "C",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: AWS tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=AWS+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 145,
+   "month": 5,
+   "title": "GitHub Actions CI for the capstone: lint, test, build",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: GitHub Actions CI for the capstone tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=GitHub+Actions+CI+for+the+capstone+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 146,
+   "month": 5,
+   "title": "Jenkins: run it in Docker, read and modify a Jenkinsfile",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Jenkins tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Jenkins+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 147,
+   "month": 5,
+   "title": "Jenkins: agents, credentials, artifacts, failed-build troubleshooting",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Jenkins tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Jenkins+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 148,
+   "month": 5,
+   "title": "Ansible: inventory, playbooks, idempotency (run against containers)",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Ansible tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Ansible+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 149,
+   "month": 5,
+   "title": "Ansible: variables, roles, troubleshooting an existing playbook",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Ansible tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Ansible+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 150,
+   "month": 6,
+   "title": "Capstone K8s phase: architecture review and ADRs",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 151,
+   "month": 6,
+   "title": "Capstone: convert services to manifests or a Helm chart",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 152,
+   "month": 6,
+   "title": "Capstone: config, secrets, requests/limits, probes",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 153,
+   "month": 6,
+   "title": "Capstone: storage, RBAC, scheduling constraints",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 154,
+   "month": 6,
+   "title": "Capstone: monitoring and Grafana dashboards in the cluster",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 155,
+   "month": 6,
+   "title": "Capstone: rollout and rollback demonstration",
+   "focus": "Lab",
+   "focusCode": "L",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 156,
+   "month": 6,
+   "title": "Capstone: TTL-based environment cleanup",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 157,
+   "month": 6,
+   "title": "Capstone: intentionally broken scenarios and troubleshooting guide",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 158,
+   "month": 6,
+   "title": "Capstone: automated tests for validation and orchestration logic",
+   "focus": "Python / coding",
+   "focusCode": "P",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube:  tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 159,
+   "month": 6,
+   "title": "Capstone: README, CLI/API usage docs, deployment guide",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 160,
+   "month": 6,
+   "title": "Capstone: rollback procedure and alert-response runbook",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 161,
+   "month": 6,
+   "title": "Capstone: incident report from a staged failure",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 162,
+   "month": 6,
+   "title": "Capstone: stakeholder status update and before/after metrics",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 163,
+   "month": 6,
+   "title": "Capstone: 10-minute demo outline and rehearsal",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 164,
+   "month": 6,
+   "title": "OPTIONAL Capstone AWS phase: minimal Terraform, TTL, verified teardown",
+   "focus": "OPTIONAL: needs your approval",
+   "focusCode": "O",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 165,
+   "month": 6,
+   "title": "Capstone: final cost-safety checklist and cleanup verification",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 166,
+   "month": 6,
+   "title": "CKA full mock exam 1 (timed)",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 167,
+   "month": 6,
+   "title": "Review mock 1 and fix weak areas",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Review mock 1 and fix weak areas tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Review+mock+1+and+fix+weak+areas+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 168,
+   "month": 6,
+   "title": "CKA full mock exam 2 (timed)",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 169,
+   "month": 6,
+   "title": "Review mock 2 and fix weak areas",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Review mock 2 and fix weak areas tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Review+mock+2+and+fix+weak+areas+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 170,
+   "month": 6,
+   "title": "Interview prep: Linux and networking questions",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Interview prep tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Interview+prep+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 171,
+   "month": 6,
+   "title": "Interview prep: Docker and container internals",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Interview prep tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Interview+prep+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 172,
+   "month": 6,
+   "title": "Interview prep: Kubernetes architecture and troubleshooting scenarios",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Interview prep tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Interview+prep+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 173,
+   "month": 6,
+   "title": "Interview prep: Python automation and coding/design questions",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Interview prep tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Interview+prep+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 174,
+   "month": 6,
+   "title": "Interview prep: AWS, Terraform, observability",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Interview prep tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Interview+prep+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 175,
+   "month": 6,
+   "title": "Write six STAR stories (synthetic or non-confidential)",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 176,
+   "month": 6,
+   "title": "System design: a self-service infrastructure platform (whiteboard)",
+   "focus": "Review",
+   "focusCode": "R",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: System design tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=System+design+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 177,
+   "month": 6,
+   "title": "Mock live troubleshooting interview",
+   "focus": "Troubleshooting",
+   "focusCode": "T",
+   "authored": false,
+   "videos": [
+    {
+     "title": "Search YouTube: Mock live troubleshooting interview tutorial",
+     "channel": "search results",
+     "verified": false,
+     "url": "https://www.youtube.com/results?search_query=Mock+live+troubleshooting+interview+tutorial"
+    }
+   ],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 178,
+   "month": 6,
+   "title": "Portfolio, resume and LinkedIn narrative update",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 179,
+   "month": 6,
+   "title": "Role-readiness review: honest competency audit and gap list",
+   "focus": "Assessment",
+   "focusCode": "A",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  },
+  {
+   "id": 180,
+   "month": 6,
+   "title": "Plan next 90 days; decide on CKA exam booking",
+   "focus": "Docs / communication",
+   "focusCode": "D",
+   "authored": false,
+   "videos": [],
+   "lesson": null,
+   "quiz": []
+  }
+ ]
+}

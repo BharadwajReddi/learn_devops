@@ -1,0 +1,34 @@
+# DevOps learning: how everything fits together
+
+## Files in this folder
+| File | What it is |
+|---|---|
+| `devops-streak-tracker.html` | The app. Double-click on your Mac. Lessons are built in. |
+| `devops-learning-db.json` | Master lesson database (all sessions, appended weekly). Archive and source of truth for lessons. |
+| `week1-sessions-4-7.json` | The Week 1 lesson batch (already included in the app and database). |
+| `pwa/` | The same app packaged for the phone (installable, works offline). Host it on GitHub Pages. |
+| `devops-learning-tracker.xlsx` | Optional spreadsheet tracker (dates, competency). |
+| `00-MASTER-BACKUP.md` | Full history: brief, plan, decisions, results. Upload to a new chat to restore the tutor. |
+| `PROJECT-INSTRUCTIONS.md` | Paste into a Claude Project so any chat can write the next week. |
+
+## Where your data lives
+- Lessons: inside the app (plus any weekly files you load, kept in the browser's IndexedDB and shared through the Gist).
+- Progress (answers, notes, streak): browser storage on each device, kept in step by the sync Gist.
+- Long-term record: your learning repo (`notes.md` per session) and Export backup files.
+
+## Phone setup (once)
+1. Create a GitHub repo, upload the six files from `pwa/` (not the backup or project files). Settings, Pages, deploy from the main branch, root. Free accounts publish from public repos, so keep personal or work detail out of it.
+2. On the iPhone, open the Pages address in Safari while online. Share, Add to Home Screen. Open it from the home-screen icon once while online. After that it works offline.
+3. Always open it from that icon, not from a Safari tab.
+
+## Sync (once per device)
+Create a fine-grained GitHub token with only Account permissions, Gists: Read and write (choose an expiry such as 6 months). In the app: Progress, Sync across devices. On the first device press Create a new gist and copy the Gist ID. On other devices paste the same token and Gist ID, then Save and sync. A secret gist is unlisted, not private. The token is stored only in that browser and never in backups.
+
+## Weekly loop (laptop or phone)
+1. App: Progress, Copy next-week request for Claude (it includes your progress report).
+2. Paste into Claude (this chat or your Project). It returns a weekly JSON file.
+3. App: Progress, Load .json file (or paste). With sync on, your other devices receive it automatically.
+4. Occasionally ask for a rebuilt app so lessons are baked in, then re-upload `pwa/index.html` and `pwa/sw.js`.
+
+## Reviewing
+Review tab: everything you did, with your answers beside the references. Search covers lessons, your notes and your answers.
