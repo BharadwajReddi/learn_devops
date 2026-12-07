@@ -38,3 +38,10 @@ Every hands-on task has its own notes box directly underneath it, followed by ge
 
 ## Reviewing
 Review tab: everything you did, with your answers beside the references. Search covers lessons, your notes and your answers.
+
+## If offline does not work on the phone
+1. Open the app from the **home-screen icon** (Safari: Share, Add to Home Screen), not from a Safari tab or the Shortcuts app. It must be opened **online at least once** from that icon.
+2. In the app go to Progress, then "App and offline status". It must say "RESULT: ready". If not: stay online, press Reset offline copy, wait 10 seconds, press Check again.
+3. Check that all six files sit at the top level of your GitHub repo (index.html, sw.js, manifest.webmanifest, icon-192.png, icon-512.png, apple-touch-icon.png), not inside a folder.
+4. Then turn on Airplane mode and open the icon again.
+5. Updates arrive on the launch after the next online one. The status panel shows the build id so you can tell which version you are running.

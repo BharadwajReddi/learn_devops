@@ -4789,6 +4789,7 @@ function progressView(){
   let h=heroHTML()+gateHTML();
   h+=`<div class="card"><h2>Summary</h2><div class="grid2"><div>Sessions done: <b>${done}</b> of ${DB.sessions.length}</div><div>Minutes logged: <b>${mins}</b></div><div>Best streak: <b>${state.best}</b></div><div>Lessons available: <b>${authored}</b></div></div>
    <div class="bar" style="margin-top:12px"><i style="width:${done/DB.sessions.length*100}%"></i></div></div>`;
+  h+=offlineCardHTML();
   h+=syncCardHTML();
   h+=`<div class="card"><h2>Weekly lessons from Claude</h2><p class="small muted">Load the weekly JSON file Claude gives you, or paste it. It is stored on this device and, if sync is on, shared to your other devices. It never touches your progress.</p>
    <textarea class="ans" id="lessonJson" placeholder='Paste the JSON here (a single session, a list of sessions, or the whole database)'></textarea>
@@ -4805,6 +4806,7 @@ function render(){
   $('#todayDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${state.tab===k}" data-tab="${k}">${l}</button>`).join('');
   const v=$('#view'); v.innerHTML = state.tab==='plan'?planView():state.tab==='review'?reviewView():state.tab==='diag'?diagView():state.tab==='progress'?progressView():todayView();
+  if(state.tab==='progress') fillOffline();
 }
 
 /* ---------- import / export ---------- */
@@ -4896,6 +4898,30 @@ async function pushNotes(onlyId){
 function downloadText(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type||'text/markdown'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 function allNotesMarkdown(){ return DB.sessions.filter(s=>hasActivity(s.id)&&getS(s.id).authored).map(s=>sessionMarkdown(s.id)).join('\n\n---\n\n'); }
 
+
+/* ---------- app and offline status ---------- */
+const BUILD='f83edd6';
+async function offlineReport(){
+  const L=['Build: '+BUILD];
+  const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  L.push('Opened as: '+(standalone?'home-screen app':'browser tab'));
+  L.push('Network now: '+(navigator.onLine?'online':'offline'));
+  if(!location.protocol.startsWith('http')){L.push('This copy was opened as a local file, so offline install does not apply.');return {text:L.join('\n'),ready:false};}
+  if(!('serviceWorker' in navigator)){L.push('Service workers: not supported in this browser.');return {text:L.join('\n'),ready:false};}
+  let reg=null;try{reg=await navigator.serviceWorker.getRegistration();}catch(e){}
+  L.push('Service worker: '+(reg?(reg.active?'active':reg.installing?'installing':reg.waiting?'waiting':'unknown'):'not registered'));
+  L.push('Controlling this page: '+(navigator.serviceWorker.controller?'yes':'no'));
+  let n=0,hasIndex=false;
+  try{for(const k of await caches.keys()){const c=await caches.open(k);const ks=await c.keys();n+=ks.length;if(ks.some(r=>/index\.html$/.test(new URL(r.url).pathname)))hasIndex=true;}}catch(e){}
+  L.push('Files saved for offline: '+n+(hasIndex?' (app page included)':' (app page MISSING)'));
+  const ready=!!(reg&&reg.active&&hasIndex);
+  L.push(ready?'RESULT: ready. You can go offline now.':'RESULT: not ready yet. Stay online, reload, wait 10 seconds, then press Check again.');
+  return {text:L.join('\n'),ready};
+}
+async function fillOffline(){const el=$('#offlineOut');if(!el)return;const r=await offlineReport();el.textContent=r.text;}
+async function resetOffline(){try{const regs=await navigator.serviceWorker.getRegistrations();for(const r of regs)await r.unregister();for(const k of await caches.keys())await caches.delete(k);}catch(e){}location.reload();}
+function offlineCardHTML(){return `<div class="card"><h2>App and offline status</h2><p class="small muted">Open this on your phone while online, then press Check. If it says ready, going offline will work.</p><pre id="offlineOut" style="white-space:pre-wrap;font-family:var(--mono);font-size:12.5px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin:8px 0">Checking...</pre><div class="row"><button class="btn" data-go="off-check">Check again</button><button class="btn ghost" data-go="off-reset">Reset offline copy</button></div></div>`;}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]'); if(tab){ state.tab=tab.dataset.tab; if(state.tab!=='review') state.reviewId=null; save(false); render(); window.scrollTo(0,0); return; }
@@ -4948,6 +4974,8 @@ async function handleGo(a,el){
   else if(a==='copydiag') copyText(quizMarkdown('diag','Diagnostic assessment'));
   else if(a==='report') copyText(progressReport());
   else if(a==='export') download(`devops-learning-backup-${todayStr()}.json`,JSON.stringify({app:'devops-tracker',v:3,exported:new Date().toISOString(),state,lessons:Object.values(LESSONS)},null,1));
+  else if(a==='off-check'){await fillOffline();toast('Checked');}
+  else if(a==='off-reset'){if(confirm('Clear the offline copy and reload? You must be online. Your progress is not affected.'))resetOffline();}
   else if(a==='notes-copy') copyText(sessionMarkdown(id));
   else if(a==='notes-dl') downloadText(noteName(id),sessionMarkdown(id));
   else if(a==='notes-all') downloadText('devops-notes-all.md',allNotesMarkdown());
