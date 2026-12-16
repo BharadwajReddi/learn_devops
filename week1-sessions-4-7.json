@@ -1,0 +1,568 @@
+[
+ {
+  "id": 4,
+  "authored": true,
+  "videos": [
+   {
+    "title": "Learn in 5 Minutes: Linux Process Signaling",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=zXZK3xVLyYc",
+    "verified": true
+   },
+   {
+    "title": "Linux Process Control: SIGTERM and SIGKILL",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=oB1odKTlJXk",
+    "verified": true
+   }
+  ],
+  "lesson": {
+   "objective": "Explain what happens when a container is stopped, and make a process shut down gracefully instead of being killed after a delay.",
+   "explain": [
+    "A signal is a tiny message the kernel delivers to a process. The ones you need: SIGTERM (15) is the polite 'please stop' that a program can catch and handle; SIGINT (2) is what Ctrl+C sends; SIGHUP (1) historically means 'terminal hung up' and many daemons reuse it to reload their config; SIGKILL (9) cannot be caught, blocked or ignored, so the process gets no chance to clean up. In your diagnostic you answered SIGHUP for 'cannot be caught'. This session is where that gets fixed with evidence.",
+    "`docker stop` sends SIGTERM to the container's main process (PID 1), waits for a grace period (10 seconds by default, change it with `-t`), and then sends SIGKILL. The exit code tells the story: a process killed by a signal exits with 128 plus the signal number, so 143 means SIGTERM and 137 means SIGKILL. `docker kill` skips the politeness and sends SIGKILL straight away unless you pass `--signal`.",
+    "Here is the trap: PID 1 is special. For any process inside a PID namespace, the kernel only delivers a signal to PID 1 if PID 1 has installed a handler for it. A normal program that never handled SIGTERM would simply die from the default action, but as PID 1 the signal is ignored. So `sleep`, a bare shell, or a Python script without a handler running as PID 1 will ignore `docker stop`, and Docker waits the full 10 seconds before killing it. A stop that takes almost exactly 10 seconds is a classic fingerprint of this.",
+    "Which process is PID 1 depends on how the command is written. In a Dockerfile, `CMD python app.py` (shell form) runs `/bin/sh -c 'python app.py'`, so the shell is PID 1 and may not pass the signal on. `CMD [\"python\", \"app.py\"]` (exec form) makes python itself PID 1. Inside a shell script you can use `exec python app.py` so the script replaces itself with python. Alternatively `docker run --init` puts a tiny init program (tini) at PID 1 that forwards signals and also reaps orphaned child processes (zombies).",
+    "Graceful shutdown is not decoration. It lets a service finish in-flight requests, flush logs, close database connections and release locks. Kubernetes uses the same pattern later: SIGTERM first, then SIGKILL after terminationGracePeriodSeconds (30 seconds by default). Learn the pattern here, in the simplest possible setting."
+   ],
+   "diagram": " docker stop web\n      |\n      v  step 1: SIGTERM to PID 1\n +------------------------+\n | container              |   handler installed?\n |   PID 1: your app      |   YES -> cleanup, exit 0              (fast, exit code 0)\n +------------------------+   NO  -> signal IGNORED (PID 1 rule)\n      |                                   |\n      |                         wait 10 s (default grace period)\n      v  step 2: SIGKILL                  |\n   process dies at once  <----------------+      exit code 137 = 128 + 9\n\n exit code = 128 + signal number      143 = SIGTERM (15)      137 = SIGKILL (9)\n\n shell form   CMD python app.py          PID 1 = /bin/sh -c \"python app.py\"  -> sh may not forward it\n exec form    CMD [\"python\",\"app.py\"]    PID 1 = python                      -> python gets SIGTERM\n --init       docker run --init ...      PID 1 = tini -> forwards signals to your command",
+   "realWork": "Every rolling deployment, autoscale-down and node drain stops processes with SIGTERM. If your service ignores it, every deploy waits the full grace period and then drops whatever was in flight. 'Stops take exactly 10 (or 30) seconds' is a very common finding on slow rollouts, and 'exit code 137' shows up constantly in incident threads. On test infrastructure the same pattern appears as jobs that refuse to stop cleanly and have to be killed.",
+   "tasks": [
+    "PREDICT FIRST, in writing: you will run `docker run -d --name sleeper alpine sleep 300` and then `docker stop sleeper`. How long will the stop take, and what exit code will the container end with? Give the reason, not just the numbers.",
+    "Run it and measure: `time docker stop sleeper`, then read the exit code with `docker inspect sleeper --format '{{.State.ExitCode}}'`. Compare with your prediction and explain the exit code using '128 + signal number'.",
+    "In a folder such as ~/devops-learning/week1/session4, write `app.py` yourself using only the standard library (signal, time, sys). It prints a heartbeat line every second. When it receives SIGTERM it prints a shutdown message and exits with code 0. Use the Python documentation if you need it, but do not paste a finished solution from anywhere.",
+    "Run it: `docker run -d --name hb -v \"$PWD\":/app python:3-alpine python -u /app/app.py`. Watch with `docker logs -f hb` (Ctrl+C only stops following, not the container). PREDICT, then run `time docker stop hb`: how long, which exit code, and will your shutdown message be in `docker logs hb`?",
+    "Prove the handler is what matters: copy app.py to app_nohandler.py with the handler removed, run it as `hb2` (a different file, a different name), and stop it. Predict time and exit code before you look. Remember Python is PID 1 here.",
+    "Break delivery a different way: `docker run -d --name hb3 -v \"$PWD\":/app python:3-alpine sh -c 'python -u /app/app.py; echo finished'`. Use `docker exec hb3 ps` to see who is PID 1. PREDICT, then time `docker stop hb3`. Where did the SIGTERM go?",
+    "Fix task 6 two different ways without editing app.py: one using a flag on `docker run`, one by changing the command so python becomes PID 1 (the shell builtin `exec` is the hint). Run each as a new container name, time each stop, and read the logs. One of them has a subtle result in the logs: describe what you see and explain it.",
+    "Start a fresh copy of your working script as `hb4` and use `docker kill hb4`. Did your shutdown message appear? Why or why not? Then start `hb5` and use `docker kill --signal=SIGTERM hb5`. How does that compare with `docker stop`? Then clean up."
+   ],
+   "expected": "`sleep` as PID 1: the stop takes about 10 seconds and the exit code is 137. Your handler version stops in about a second or less, prints your shutdown message, and exits with 0. Without a handler you are back to about 10 seconds and 137. With the shell wrapper, `ps` shows `sh` as PID 1 and the stop most likely takes the full 10 seconds. The init flag and the `exec` fix should both stop quickly, but compare their logs carefully. `docker kill` ends the process immediately with no shutdown message. If anything you see differs from this, write down exactly what you saw: that is data, not a mistake.",
+   "failureModes": [
+    "Forgetting `python -u`, so output is buffered and `docker logs` looks empty",
+    "Reusing a container name that still exists ('Conflict. The container name is already in use')",
+    "Thinking Ctrl+C in `docker logs -f` stops the container (it only stops following)",
+    "Registering the signal handler after a blocking call, so it never gets installed in time",
+    "Bind mount path with spaces without quotes, or a project folder outside the locations Docker Desktop is allowed to share",
+    "Concluding that exit code 137 always means 'crash'"
+   ],
+   "troubleshooting": [
+    "A container always takes almost exactly 10 seconds to stop. What is your hypothesis, and how do you test it in under a minute?",
+    "How can you tell from a running container whether your application or a shell is PID 1?",
+    "Exit code 137 appears in a ticket. Name two different situations that produce it and say how you would tell them apart.",
+    "Why is a 30-second delay per container painful during a rolling deployment of 50 containers?"
+   ],
+   "completion": [
+    "Predictions written before every run and compared with the real result",
+    "You can explain PID 1 and signal handling in your own words, without notes",
+    "You wrote the signal handler yourself and demonstrated it works",
+    "You demonstrated two different ways to make a shell-wrapped command shut down properly",
+    "Cleanup verified",
+    "notes.md and app.py committed under week1/session4/"
+   ],
+   "cleanup": [
+    "docker rm -f sleeper hb hb2 hb3 hb4 hb5",
+    "docker ps -a   # none of yours should remain",
+    "docker image ls   # python:3-alpine stays; remove it later with docker image rm python:3-alpine if you want the space back"
+   ],
+   "evidence": "week1/session4/notes.md with predictions versus results and timings, plus your app.py and a one-paragraph explanation of why the shell wrapper failed and how you fixed it"
+  },
+  "quiz": [
+   {
+    "id": "s4q1",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "`docker stop` on a container takes almost exactly 10 seconds and the exit code is 137. What is the most likely explanation?",
+    "options": [
+     "The application crashed with a segmentation fault",
+     "PID 1 ignored SIGTERM, so Docker waited out the grace period and then sent SIGKILL",
+     "The disk was full",
+     "Docker Desktop restarted in the middle of the stop"
+    ],
+    "answer": 1,
+    "explain": "137 is 128 + 9, which is SIGKILL, and the 10-second wait is the default grace period. Together they point to a process that did not react to SIGTERM. That is typically PID 1 with no signal handler, or a shell that did not forward the signal."
+   },
+   {
+    "id": "s4q2",
+    "type": "mc",
+    "area": "Linux",
+    "prompt": "Why can a program running as PID 1 in a container ignore SIGTERM, when the same program started normally would exit?",
+    "options": [
+     "Containers block all signals for security",
+     "SIGTERM cannot be sent across a PID namespace",
+     "For PID 1 the kernel only delivers a signal if the process installed a handler for it; the default action does not apply",
+     "Alpine does not support SIGTERM"
+    ],
+    "answer": 2,
+    "explain": "PID 1 is protected so that the init process of a namespace is not killed by accident. Without an explicit handler, SIGTERM does nothing. That is why a handler, an init wrapper such as `--init`, or making your app PID 1 with `exec` matters."
+   },
+   {
+    "id": "s4q3",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "Describe step by step what `docker stop` does, including the timing and the exit codes you might see, and give one reason graceful shutdown matters in production.",
+    "keyPoints": [
+     "Sends SIGTERM to the main process (PID 1)",
+     "Waits for a grace period, 10 seconds by default (configurable with -t)",
+     "Sends SIGKILL if the process is still running",
+     "Exit code 143 for SIGTERM death, 137 for SIGKILL, 0 if the app handled it and exited cleanly",
+     "Graceful shutdown lets the app finish in-flight work, flush data and close connections"
+    ],
+    "modelAnswer": "docker stop sends SIGTERM to PID 1 in the container and waits, 10 seconds by default or whatever -t says. If the process exits in time, that is a clean stop (exit code 0 if the handler exits normally, or 143 if SIGTERM killed it). If it is still running when the time is up, Docker sends SIGKILL, which cannot be caught, and the exit code is 137 (128 + 9). Graceful shutdown matters because the app can finish the requests it is serving, flush logs and buffers, release locks and close database connections, instead of being cut off mid-operation, which can drop user requests or corrupt data."
+   },
+   {
+    "id": "s4q4",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "Which Dockerfile line lets Python receive SIGTERM directly as PID 1?",
+    "options": [
+     "CMD python app.py",
+     "CMD [\"python\", \"app.py\"]",
+     "CMD sh -c \"python app.py\"",
+     "RUN python app.py"
+    ],
+    "answer": 1,
+    "explain": "The JSON (exec) form starts python itself as PID 1. The plain string forms run through `/bin/sh -c`, which makes the shell PID 1 and may not forward the signal. RUN executes at build time, not when the container starts."
+   },
+   {
+    "id": "s4q5",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "You inherit a service that always takes the full grace period to stop. How would you confirm the cause, and what are three possible fixes?",
+    "keyPoints": [
+     "Confirm the timing and the exit code (137) with docker stop and docker inspect",
+     "Check which process is PID 1 (docker exec ps, or inspect the Dockerfile CMD form)",
+     "Check whether the application installs a SIGTERM handler",
+     "Fix: add a signal handler in the application",
+     "Fix: use exec form or `exec` in the start script so the app is PID 1",
+     "Fix: run with an init process (`--init` or tini in the image)"
+    ],
+    "modelAnswer": "First measure: time the stop and read the exit code. About 10 seconds plus 137 means SIGKILL after the grace period. Then see who is PID 1 with `docker exec <c> ps` and look at how CMD or ENTRYPOINT is written, and check whether the code handles SIGTERM. Fixes: (1) add a SIGTERM handler that shuts down cleanly; (2) use exec form CMD or `exec` in the wrapper script so the app is PID 1 and receives the signal; (3) use an init such as `docker run --init` or tini in the image so signals are forwarded and zombies are reaped. A longer grace period only hides the problem."
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "authored": true,
+  "videos": [
+   {
+    "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+    "verified": true
+   }
+  ],
+  "lesson": {
+   "objective": "Describe how a container gets an IP address and reaches other machines, and explain exactly what `-p host:container` does. Fix the networking basics that the diagnostic exposed: CIDR, TCP versus UDP and the path of a request.",
+   "explain": [
+    "Remember from Session 1 that every container has its own network namespace: its own interfaces, IP address and routing table. Docker connects that namespace to a virtual switch called a bridge using a virtual cable (a veth pair). Containers on the same bridge can talk to each other like computers plugged into one switch. Docker creates three networks by default: `bridge` (the one containers join if you say nothing), `host` and `none`.",
+    "A network has a subnet written in CIDR notation, such as 172.17.0.0/16, and a gateway, usually the first address (.1). The number after the slash says how many bits of the address are fixed, so the rest are free for hosts: a /24 leaves 8 bits, which is 2 to the power 8 = 256 addresses; a /16 leaves 16 bits, which is 65,536. This is exactly the arithmetic from your diagnostic question about 10.0.3.25: a /22 leaves 10 bits, so it spans 1,024 addresses, 10.0.0.0 to 10.0.3.255. Docker hands out container IPs automatically from the subnet, and they can change when a container restarts.",
+    "Traffic leaving a container (for example to the internet) goes through the gateway, where NAT rewrites the source address so replies find their way back. Traffic coming in from outside is blocked by default: nothing outside can reach a container unless you publish a port. `-p 8080:80` reads host:container, meaning 'connections to port 8080 on the host are forwarded to port 80 in the container'. `-p 127.0.0.1:8080:80` publishes only on the host's loopback, so only the Mac itself can connect. Containers talking to each other do not use published ports at all; they use the container's real port directly.",
+    "On your Mac there is one extra detail. Docker runs inside a Linux VM, and the bridge and container IPs live in a private network inside that VM. Your Mac has no route to those addresses, so you cannot ping or curl 172.17.0.2 from macOS. Published ports are the only door: Docker Desktop forwards the port from your Mac into the VM, and Docker's NAT rules then pass it on to the container's IP and port.",
+    "Two transport protocols matter. TCP opens a connection with a three-way handshake (SYN, SYN-ACK, ACK), then acknowledges data and retransmits what is lost, so it is reliable and ordered: HTTP, HTTPS and SSH use it. UDP just sends independent datagrams with no handshake and no delivery guarantee, which suits DNS queries and streaming where speed matters more. A port is a number from 0 to 65535 and belongs to one protocol, so TCP 53 and UDP 53 are different things. A service 'listens' on an IP and port; a connection is a pair of those. In your diagnostic you chose 'both need a handshake'. By the end of this session you should see for yourself why that is wrong."
+   ],
+   "diagram": " YOUR MAC                         DOCKER DESKTOP LINUX VM\n +----------+  -p 8080:80    +----------------------------------------------+\n | curl     | -------------> | published port 8080  (forwarded into the VM)  |\n | :8080    |                |        | NAT: redirect to 172.17.0.2:80       |\n +----------+                |        v                                      |\n                             |  [ bridge  172.17.0.1/16 ]  <- virtual switch |\n                             |     |                 |                        |\n                             |    veth              veth                      |\n                             | +-----------+     +-----------+                |\n                             | |   web     |     |  client   |                |\n                             | |172.17.0.2 |     |172.17.0.3 |                |\n                             | |  :80      |     |           |                |\n                             | +-----------+     +-----------+                |\n                             +----------|-----------------------------------+\n                                        v  outbound: NAT (masquerade) -> internet\n\n client -> web   : direct, web:80      (NOT 8080 - published ports are for traffic from OUTSIDE)\n Mac    -> 172.17.0.2 : no route       (container IPs are private to the VM)\n\n CIDR quick math:  /24 = 8 free bits = 256 addrs     /16 = 16 free bits = 65,536 addrs\n                   /22 = 10 free bits = 1,024 addrs  (10.0.0.0 - 10.0.3.255)\n\n TCP:  client --SYN--> server        UDP:  client --datagram--> server\n       client <-SYN-ACK- server              (no handshake, no acknowledgement)\n       client --ACK----> server\n       ...data, acked and retransmitted...",
+   "realWork": "'Service cannot reach service', 'works on my machine but not through the port' and 'only reachable from the host itself' are all networking-layer questions that start with the same facts: what subnet, what IP, what port, which protocol, published or not. Reading `docker network inspect` and `ip addr` fluently, and being able to say whether traffic is container-to-container or outside-in, removes most of the guessing from these tickets. The same vocabulary (subnets, gateways, NAT, ports) carries straight into Kubernetes and AWS networking.",
+   "tasks": [
+    "PREDICT FIRST: how many networks does Docker create by default and what are they called? Then run `docker network ls` and compare. Note the driver of each.",
+    "Run `docker network inspect bridge`. Write down the subnet and the gateway. Show your arithmetic for how many addresses that subnet contains in total. Then show the arithmetic for a /24 and a /22 from the diagnostic.",
+    "Start two containers: `docker run -d --name c1 alpine sleep 600` and the same for `c2`. Find each container's IP with `docker inspect` and a `--format` expression (look for NetworkSettings.Networks). Are both addresses inside the subnet you wrote down?",
+    "Inside c1 run `docker exec c1 ip addr` and `docker exec c1 ip route`. Identify the interface name, the IP and mask, and the default gateway. Match each one to what inspect told you.",
+    "PREDICT, then test: from c1, `ping -c 3 <c2's IP>`, then `ping -c 3 c2` by name. Write what you expect and what happens, including the exact error message for the one that fails. You do not need to explain the name failure yet; Session 6 does that.",
+    "Run `docker run -d --name web -p 8080:80 nginx:alpine`. From your Mac: `curl -I http://localhost:8080`, then `docker port web`. Now run `web2` with `-p 127.0.0.1:8081:80` and explain in one sentence who can connect to each. Then, from c1, fetch the nginx page using web's container IP (busybox: `wget -qO- -T 3 http://<ip>:<port>`). Which port did you use, and why is it not 8080?",
+    "PREDICT, then try to ping a container IP from your Mac terminal. Explain the result in one sentence that uses the word 'VM'.",
+    "Stretch (TCP versus UDP), using two terminals: in c1 run `nc -l -p 9000`, from c2 run `nc <c1's IP> 9000`, type a line. Then repeat with UDP (`-u` on both sides, port 9001). What is the same and what is different? Also try connecting when no listener is running, for both protocols. busybox nc options vary a little: if a flag is rejected, read `nc --help` and adapt."
+   ],
+   "expected": "`docker network ls` shows bridge, host and none. The default bridge subnet is usually 172.17.0.0/16 with gateway 172.17.0.1 (yours may differ), which holds 65,536 addresses in total. c1 and c2 get consecutive addresses in that subnet, `ip addr` shows an eth0 with that address, and the default route points at the gateway. Ping by IP works; ping by name fails with a bad-address style message. The curl to the published port returns nginx headers, and `docker port` shows 80/tcp mapped to port 8080. From c1 the nginx page works on port 80 and not on 8080. Pinging a container IP from the Mac gets no replies. In the stretch task a TCP connect to a port with no listener fails immediately, whereas a UDP send to a port with no listener usually shows no error at all.",
+   "failureModes": [
+    "Your subnet and IPs will differ from the examples, so use your own values",
+    "Writing -p container:host instead of host:container",
+    "'port is already allocated' because something on your Mac already uses 8080 or 8081; choose another host port",
+    "Testing from the Mac when the question is about container-to-container traffic",
+    "Expecting `ss` in Alpine; busybox has `netstat`, and `apk add iproute2` installs `ss` if you want it",
+    "Concluding that Docker is broken because a container IP does not answer from macOS"
+   ],
+   "troubleshooting": [
+    "The container is running, but http://localhost:8080 on your Mac shows nothing. List five things you check, in order.",
+    "Container A can ping container B by IP but not by name. What does that tell you?",
+    "What is the practical difference between publishing 0.0.0.0:8080 and 127.0.0.1:8080?",
+    "Why would a container reach a database at port 5432 directly even though nothing was published?"
+   ],
+   "completion": [
+    "Predictions written down before commands and compared with results",
+    "You explain host:container in `-p` without notes and without mixing the order up",
+    "You can compute the size of a /24, /16 and /22 and decide whether an IP is inside a given CIDR",
+    "You can explain in your own words why the Mac cannot reach container IPs but can reach published ports",
+    "You can explain TCP versus UDP with the handshake, and say why DNS usually uses UDP",
+    "Cleanup verified",
+    "notes.md committed under week1/session5/"
+   ],
+   "cleanup": [
+    "docker rm -f c1 c2 web web2",
+    "docker ps -a   # none of yours should remain",
+    "docker network ls   # only bridge, host, none expected"
+   ],
+   "evidence": "week1/session5/notes.md with the subnet arithmetic, the container IP table, port mapping explanations and your TCP versus UDP observations"
+  },
+  "quiz": [
+   {
+    "id": "s5q1",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "What does `docker run -p 8080:80 nginx` do?",
+    "options": [
+     "Forwards port 80 on the host to port 8080 in the container",
+     "Forwards port 8080 on the host to port 80 in the container",
+     "Opens both ports 8080 and 80 on the host",
+     "Changes nginx so that it listens on port 8080"
+    ],
+    "answer": 1,
+    "explain": "The format is host:container. Connections to the host's port 8080 are forwarded to port 80 inside the container, where nginx listens. The nginx configuration is not changed."
+   },
+   {
+    "id": "s5q2",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "A container called `client` and an nginx container `web` (started with `-p 8080:80`) are on the same bridge network. Which port should `client` use to reach nginx?",
+    "options": [
+     "Port 8080 on web's IP",
+     "Port 80 on web's IP",
+     "Port 8080 on localhost",
+     "Port 80 on the Mac's IP"
+    ],
+    "answer": 1,
+    "explain": "Container to container traffic goes straight to the container's own port, which is 80. Published ports exist for traffic that comes from outside the Docker network."
+   },
+   {
+    "id": "s5q3",
+    "type": "text",
+    "area": "Networking",
+    "prompt": "Explain the difference between TCP and UDP in your own words. Give one example of each and say what the three-way handshake is for.",
+    "keyPoints": [
+     "TCP is connection-oriented: a handshake (SYN, SYN-ACK, ACK) sets up the connection",
+     "TCP acknowledges data and retransmits what is lost, so it is reliable and ordered",
+     "UDP is connectionless: datagrams are sent with no handshake and no delivery guarantee",
+     "TCP example: HTTP, HTTPS or SSH",
+     "UDP example: DNS queries or streaming",
+     "The handshake confirms both sides are reachable and agrees the starting numbers used for ordering and acknowledgement"
+    ],
+    "modelAnswer": "TCP sets up a connection first using a three-way handshake: the client sends SYN, the server answers SYN-ACK, the client replies ACK. That confirms both sides can hear each other and agrees the sequence numbers used to order data. After that TCP acknowledges data and retransmits anything lost, so applications such as HTTP, HTTPS and SSH get a reliable, ordered stream. UDP has no handshake and no delivery guarantee: each datagram is sent on its own, so it is lighter and faster. DNS queries and streaming use it because a lost query can simply be repeated and speed matters more. So 'both need a handshake' is wrong: only TCP does."
+   },
+   {
+    "id": "s5q4",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "How many IP addresses does a /24 network contain in total, before reserving any for the network, broadcast or gateway?",
+    "options": [
+     "24",
+     "254",
+     "256",
+     "65,536"
+    ],
+    "answer": 2,
+    "explain": "A /24 fixes 24 of the 32 bits, leaving 8 bits for hosts: 2 to the power 8 = 256. After the network address and broadcast address are set aside, 254 are usable, and Docker also takes one for the gateway."
+   },
+   {
+    "id": "s5q5",
+    "type": "text",
+    "area": "Networking",
+    "prompt": "Walk through the path of `curl http://localhost:8080` from your Mac into an nginx container started with `-p 8080:80`. Then explain why `curl http://172.17.0.2` (the container's IP) fails from your Mac.",
+    "keyPoints": [
+     "curl connects to port 8080 on the Mac itself",
+     "Docker Desktop forwards that port into its Linux VM",
+     "NAT rules inside the VM redirect it to the container's IP and port 80 over the bridge",
+     "nginx answers and the reply comes back along the same path",
+     "Container IPs live on a private network inside the VM",
+     "macOS has no route to that network, so only published ports are reachable"
+    ],
+    "modelAnswer": "curl connects to port 8080 on the Mac. Docker Desktop forwards that port into its Linux VM, where Docker's NAT rules redirect it to the container's IP and port 80 across the bridge network. nginx replies and the answer returns along the same path. The address 172.17.0.2 belongs to a private bridge network that exists only inside the VM, and macOS has no route to it, so the request goes nowhere. That is why published ports are the way in from the Mac, and why container to container traffic should use the container's own port, not the published one."
+   }
+  ]
+ },
+ {
+  "id": 6,
+  "authored": true,
+  "videos": [
+   {
+    "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+    "verified": true
+   },
+   {
+    "title": "#6 Docker Networking Explained",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=FjoF4XBebz4",
+    "verified": true
+   }
+  ],
+  "lesson": {
+   "objective": "Make containers find each other by name, and diagnose a failed connection by recognising whether the problem is name resolution, reachability or the port.",
+   "explain": [
+    "On the default bridge, containers can only reach each other by IP address, and IPs change when containers restart, so hard-coding them is fragile. A user-defined bridge (made with `docker network create`) adds automatic DNS: Docker runs an embedded DNS server at 127.0.0.11 and points each container's /etc/resolv.conf at it. Ask for `web` and it answers with web's current IP. That is service discovery: you ask by name, and the platform keeps the name pointing at the right place. It also answers for network aliases, and anything else is forwarded to the outside DNS.",
+    "Networks are also walls. Containers on different user-defined networks cannot see each other unless one of them is connected to both (`docker network connect`). That is useful on purpose: a database can sit on a back-end network that only the API joins, so nothing else can even resolve its name.",
+    "A failed connection falls into one of three symptoms, and each one has a different first check. 'Name does not resolve' (busybox: `bad address 'web'`) means the lookup failed: wrong name, a typo, different network, or the default bridge. 'Connection refused' means the name and IP are fine and the machine answered, but nothing is listening on that port: wrong port, service not started, or bound to the wrong address. A timeout means packets vanish: wrong IP, no route, a firewall or policy, or a different network when connecting by IP.",
+    "One refusal is easy to miss. A service bound to 127.0.0.1 inside its container is reachable only from inside that container, so other containers get 'connection refused' even though the service is running. You saw this with port publishing in the diagnostic (question 10). The fix is to bind to 0.0.0.0, and the proof is `netstat -ltn` inside the server container, which shows the address it really listens on.",
+    "Finally, a name can map to more than one container. If several containers share a network alias, a DNS lookup returns several addresses, which is a very basic form of load spreading. Compose and Kubernetes build their service names on this same idea."
+   ],
+   "diagram": " client:  wget http://web:80\n    |\n    v   1. Resolve \"web\"   -- fails -->  bad address 'web'          => NAME problem\n    |                                    (typo? different network? default bridge?)\n    v ok: 172.18.0.2\n    v   2. Reach the IP     -- no answer -> TIMEOUT                  => path problem\n    |                                    (wrong IP, no route, policy, other network by IP)\n    v ok\n    v   3. TCP connect :80  -- refused --> Connection refused        => nobody listening\n    |                                    (wrong port? service down? bound to 127.0.0.1 only?)\n    v ok\n    v   4. HTTP reply: 200 OK  (or an application error: 404, 500 ...)\n\n  user-defined network \"lab-net\"             default \"bridge\"\n  +-------------------------------+         +---------------------------+\n  |  web   <- name lookup ->  client |         |  web      client          |\n  |  embedded DNS at 127.0.0.11   |         |  IP addresses only        |\n  +-------------------------------+         +---------------------------+\n\n  net-front: [frontend] -- [api] -- net-back: [db]       frontend cannot even resolve \"db\"",
+   "realWork": "Docker Compose and Kubernetes both rely on the same pattern: services call each other by name (`db`, `api`) rather than by IP. 'Service cannot connect' is among the most common tickets in any platform team, and nearly every case is a wrong name, a wrong port, a service bound to localhost, or two things on different networks. Telling unresolved from refused from timed-out in thirty seconds, and knowing the first check for each, shortens incidents more than any other single habit.",
+   "tasks": [
+    "PREDICT, then run: `docker network create lab-net`, `docker run -d --name web --network lab-net nginx:alpine`, then `docker run --rm --network lab-net alpine wget -qO- -T 3 http://web`. What do you expect to see? Then run `docker run --rm --network lab-net alpine cat /etc/resolv.conf`. What nameserver is listed, and what is it?",
+    "Run `docker run --rm --network lab-net alpine nslookup web` and compare the address with `docker inspect web`. Then `docker restart web` and look up the name again. Did the IP change? Did the name keep working?",
+    "Prove the default bridge has no name resolution: start `web-default` on the default bridge (no --network flag), then from an alpine container on the default bridge fetch `http://web-default`. Record the exact error message.",
+    "Isolation: create `other-net` and run a client on it. PREDICT whether it can reach `web` by name, then test. Next run `docker network connect other-net web` and test again. Explain what changed and why.",
+    "Aliases: start `api1` and `api2` (both nginx:alpine) on lab-net with the same `--network-alias api`. Run `nslookup api` from a client. How many addresses come back, and what could you use that for?",
+    "BROKEN 1: `docker run -d --name svc1 --network lab-net python:3-alpine python -m http.server 8000 --bind 127.0.0.1`. From a client on lab-net run `wget -qO- -T 3 http://svc1:8000`. Write the symptom word for word. Use `docker exec svc1 netstat -ltn` to find the cause, fix it by recreating the container, and verify.",
+    "BROKEN 2: from a client on lab-net run `wget -qO- -T 3 http://web:8080`. Record the symptom word for word. Use `docker exec web netstat -ltn` to prove which port nginx really listens on.",
+    "BROKEN 3: try `wget -qO- -T 3 http://wbe` (a typo). Record the symptom. Then build a three-row table in your notes: symptom, what it means, and the first thing you check, for the three broken cases."
+   ],
+   "expected": "The first fetch prints the nginx welcome page, and resolv.conf shows a nameserver of 127.0.0.11 (Docker's embedded DNS). nslookup returns web's IP; after a restart the IP may or may not change, but the name keeps resolving. On the default bridge, the name lookup fails with a bad-address message. The client on other-net cannot resolve `web` until `web` is connected to other-net. Two containers sharing an alias give two addresses. BROKEN 1 and BROKEN 2 both end in a 'connection refused' style message, but for different reasons, and netstat shows the evidence in each. The typo gives a bad-address message, which is a different symptom from refused.",
+   "failureModes": [
+    "Expecting name resolution on the default bridge",
+    "Forgetting `--network lab-net` on the client container",
+    "Testing names from your Mac, which does not use Docker's DNS",
+    "Mixing up the container name, the image name and the hostname",
+    "Assuming a restarted container keeps its IP",
+    "busybox wget flags: `-q` quiet, `-O-` print to stdout, `-T 3` three-second timeout"
+   ],
+   "troubleshooting": [
+    "A client says `bad address 'db'` although the db container is running. Give four possible causes, with a command that tests each one.",
+    "Which of the three symptoms proves that the target machine answered? Which suggests packets are being dropped?",
+    "Why does http://web work between containers but fail from your Mac, even though both are on the same machine?",
+    "The service is bound to 127.0.0.1 inside its container. Why does the symptom look like a port problem?"
+   ],
+   "completion": [
+    "You predicted, tested and explained each result",
+    "You can name the three failure symptoms and the first check for each, without notes",
+    "You diagnosed the localhost-only service with netstat and fixed it",
+    "You can explain what 127.0.0.11 is",
+    "Cleanup verified",
+    "notes.md with your symptom table committed under week1/session6/"
+   ],
+   "cleanup": [
+    "docker rm -f web web-default api1 api2 svc1",
+    "docker network rm lab-net other-net",
+    "docker ps -a",
+    "docker network ls   # only bridge, host, none expected"
+   ],
+   "evidence": "week1/session6/notes.md with the symptom table (symptom, meaning, first check), the exact error messages you saw, and the netstat evidence for the localhost-only service"
+  },
+  "quiz": [
+   {
+    "id": "s6q1",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "Containers on a user-defined network can reach each other by name, but on the default bridge they cannot. Why?",
+    "options": [
+     "Names only work for containers started with -p",
+     "User-defined networks include Docker's embedded DNS server; the default bridge does not provide name resolution",
+     "The default bridge blocks all traffic between containers",
+     "Names require the containers to run as root"
+    ],
+    "answer": 1,
+    "explain": "User-defined networks run an embedded DNS service (127.0.0.11) that knows the container names and aliases on that network. The default bridge predates it and only supports IP addresses."
+   },
+   {
+    "id": "s6q2",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "A client prints `wget: bad address 'web'`. Which step of the connection failed?",
+    "options": [
+     "The TCP connection was refused",
+     "The HTTP server returned an error page",
+     "The name could not be resolved to an IP address",
+     "The connection timed out after reaching the server"
+    ],
+    "answer": 2,
+    "explain": "bad address means the lookup itself failed, before any connection was attempted. Check the name for typos, and check that client and target share a user-defined network."
+   },
+   {
+    "id": "s6q3",
+    "type": "text",
+    "area": "Networking",
+    "prompt": "Compare the three failure symptoms 'name does not resolve', 'connection refused' and 'timeout'. For each, say what it tells you and what you would check first.",
+    "keyPoints": [
+     "Name does not resolve: the DNS lookup failed before any connection",
+     "Check the name for typos, the network membership, and whether you are on the default bridge",
+     "Connection refused: the host answered, but nothing is listening on that port",
+     "Check the port, whether the service is running, and its bind address (127.0.0.1 versus 0.0.0.0)",
+     "Timeout: packets are disappearing",
+     "Check the IP, routes, network membership by IP, and firewall or policy rules"
+    ],
+    "modelAnswer": "Name does not resolve means the lookup failed, so no connection was even attempted: check the spelling, whether both containers are on the same user-defined network, and that it is not the default bridge. Connection refused means the name and IP worked and the machine replied that nothing listens on that port: check the port number, that the service is actually running, and which address it is bound to. A timeout means packets get no answer at all: check that the IP is right, that there is a route, that the two are on connected networks, and whether a firewall or policy is dropping traffic. Each symptom points at a different layer, so reading it correctly saves a lot of random poking."
+   },
+   {
+    "id": "s6q4",
+    "type": "mc",
+    "area": "Networking",
+    "prompt": "A web service inside its container listens on 127.0.0.1:8000. Another container on the same network gets 'connection refused'. What is the correct fix?",
+    "options": [
+     "Publish the port with -p on the other container",
+     "Make the service listen on 0.0.0.0 (or the container's own address)",
+     "Move both containers to the default bridge",
+     "Run the service as root"
+    ],
+    "answer": 1,
+    "explain": "127.0.0.1 inside a container refers only to that container. Other containers connect to its network address, where nothing listens. Binding to 0.0.0.0 fixes it. Publishing a port does not help container to container traffic and the default bridge does not change the bind address."
+   },
+   {
+    "id": "s6q5",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "You have a frontend, an API and a database. Design the Docker networks so that only the API can talk to the database, and explain how name resolution and security work in your design.",
+    "keyPoints": [
+     "Two user-defined networks, for example front and back",
+     "The frontend joins only the front network, the database only the back network",
+     "The API is connected to both networks",
+     "Names resolve only between containers that share a network, so the frontend cannot resolve or reach the database",
+     "Do not publish the database port to the host",
+     "Smaller exposure: least privilege, limited blast radius"
+    ],
+    "modelAnswer": "Create two user-defined networks, front and back. Put the frontend on front, the database on back, and connect the API to both (`--network` at start plus `docker network connect`). Docker's DNS only answers for names on shared networks, so the frontend can resolve and reach the API, the API can resolve and reach the database, and the frontend cannot even look up the database. The database port is not published to the host. This limits exposure: if the frontend is compromised, the attacker still has no network path to the database, which is the same least-privilege idea Kubernetes network policies implement later."
+   }
+  ]
+ },
+ {
+  "id": 7,
+  "authored": true,
+  "videos": [
+   {
+    "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+    "verified": true
+   },
+   {
+    "title": "Linux Permissions Explained: chmod, chown, sudo and \"Permission Denied\" (Episode 3)",
+    "channel": "",
+    "url": "https://www.youtube.com/watch?v=H8Bppv6pLcg",
+    "verified": true
+   }
+  ],
+  "lesson": {
+   "objective": "Diagnose four unseen failures using only a repeatable method, then communicate them the way an on-call engineer would: an incident write-up and a stakeholder update.",
+   "explain": [
+    "There is no new theory today. This is the Week 1 exam, and it is deliberately like real work: you get a symptom, not a cause. The method is a loop. Observe the exact symptom (the words on the screen, not 'it is broken'). Form one hypothesis and name the layer it belongs to: process, permissions, signals, or network. Run one test that can prove it wrong. State the cause in one sentence. Fix it at the right layer, verify, and write down how to prevent it.",
+    "Your first-minute triage questions are the same every time: Is it running, and with what exit code (`docker ps -a`)? What does it say (`docker logs`)? Who am I and what can I touch (`id`, `ls -ld`)? Can I reach it, and which of the three symptoms do I get (name, refused, timeout)? What is it actually listening on (`netstat -ltn`)? What does Docker believe (`docker inspect`)? You have used every one of these tools this week.",
+    "Rules for the lab: time-box each scenario to about ten minutes. Write down your dead ends as well as your conclusions, because a dead end shows your method and is useful evidence. Use your own notes freely, but do not search for the specific scenario's answer. If you are stuck after ten minutes, write what you know and move on; we will go through them together.",
+    "Communication is half of incident work. A good incident write-up is short, factual and blameless: what happened, who or what it affected, a timeline, the root cause in one sentence, how it was fixed, and what prevents a repeat. A good stakeholder update comes first and speaks plainly: what is affected, what you know and are doing, and when the next update will arrive. No commands, no jargon, no blame."
+   ],
+   "diagram": " OBSERVE ---> HYPOTHESIZE ---> TEST (one command) ---> CONCLUDE (one sentence)\n   ^                                                          |\n   |                 wrong? back to HYPOTHESIZE <-------------+\n   |                                                          |\n   +-- exact symptom, not \"it's broken\"            right? FIX -> VERIFY -> PREVENT -> WRITE UP\n\n TRIAGE QUESTIONS (first minute)\n   running? exit code?   docker ps -a\n   what does it say?     docker logs <c>\n   who am I? what can I touch?   id ; ls -ld <path and parents>\n   reachable?            name / refused / timeout  (Session 6 symptom map)\n   listening where?      netstat -ltn  (inside the server container)\n   what does Docker think?   docker inspect <c>\n\n INCIDENT UPDATE SHAPE\n   [Impact in plain words] -> [What we know / doing] -> [Next update at HH:MM]",
+   "realWork": "This is what a first on-call response looks like: an alert fires, you triage, mitigate, communicate and follow up. Being methodical beats being clever. People who can say 'here is the symptom, here is my hypothesis, here is the test, here is the evidence' are the ones trusted with production, and the written update is what stakeholders and managers actually see of your work.",
+   "tasks": [
+    "Create `week1/session7/incident-notes.md`. For every scenario record: the commands you ran, the exact output, your hypothesis, the test, the evidence, the cause in one sentence, the fix and the prevention. Time-box each scenario to about ten minutes.",
+    "SCENARIO A, 'web is up but a client cannot reach it': `docker network create net-a`, `docker network create net-b`, `docker run -d --name web --network net-a nginx:alpine`, then `docker run --rm --network net-b alpine wget -qO- -T 3 http://web`. Diagnose it, and fix it without recreating `web`.",
+    "SCENARIO B, 'the site is published but returns nothing': `docker run -d --name site -p 8080:8080 nginx:alpine`, then `curl -sS http://localhost:8080`. Record exactly what curl prints. Diagnose using `docker port site` and `docker exec site netstat -ltn`, then fix it.",
+    "SCENARIO C, 'the job cannot write its output': `docker volume create lab-data`, then `docker run --rm --user 1000:1000 -v lab-data:/data alpine sh -c 'echo done > /data/result.txt'`. Diagnose using only `id` and `ls -ld`. Fix it two different ways and say which you would choose for a real application.",
+    "SCENARIO D, 'redeploys take forever': `docker run -d --name worker alpine sh -c 'sleep 300; echo finished'`, then `time docker stop worker`. Find out why it behaves this way and read the exit code. Fix it two different ways, keeping the 300-second sleep.",
+    "Write a mini incident report (200 words or fewer) for the scenario you found hardest, with these headings: Title, Impact, Timeline (use real times), Root cause (one sentence), Detection, Resolution, Prevention.",
+    "Write a three-sentence stakeholder update for the same scenario, as if sent while it was still broken. Plain language, no commands, include when the next update will come. Finish with a short Week 1 retrospective: three things you can now do on your own and the three biggest gaps you still have."
+   ],
+   "expected": "A: the client fails quickly with a name-resolution style error. B: curl gets no proper HTTP response, an empty reply or a reset (record exactly which). C: the write fails with a permission error. D: the stop takes noticeably longer than a healthy container would, and the exit code is not 0. In every case, one of your triage commands shows the cause plainly. The causes are not stated here on purpose: they are revealed in the quiz once you have answered.",
+   "failureModes": [
+    "Spending thirty minutes on one scenario instead of time-boxing",
+    "Changing several things at once, so you cannot say which change fixed it",
+    "Fixing the symptom (for example chmod 777) without stating the cause",
+    "Writing 'it was a networking problem' instead of a one-sentence cause",
+    "Forgetting to verify the fix with the original failing command",
+    "Writing the stakeholder update with commands and jargon"
+   ],
+   "troubleshooting": [
+    "For each scenario, which single command first showed you something useful, and what did it show?",
+    "Which scenario did you misdiagnose first, and what made you change your mind?",
+    "If these four failed at once during a deployment, in what order would you tackle them, and why?"
+   ],
+   "completion": [
+    "All four scenarios diagnosed, each with a one-sentence cause",
+    "Two fixes for scenarios C and D, with a justified choice where asked",
+    "Every fix verified with the original failing command",
+    "Incident report and stakeholder update written",
+    "Retrospective written (three strengths, three gaps)",
+    "Cleanup verified and notes.md committed under week1/session7/"
+   ],
+   "cleanup": [
+    "docker rm -f web site worker",
+    "docker volume rm lab-data",
+    "docker network rm net-a net-b",
+    "docker ps -a",
+    "docker volume ls",
+    "docker network ls   # only bridge, host, none expected"
+   ],
+   "evidence": "week1/session7/incident-notes.md covering all four scenarios, the incident report, the stakeholder update and the Week 1 retrospective"
+  },
+  "quiz": [
+   {
+    "id": "s7q1",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "Scenario A: a client container on one network cannot reach `web` by name. What is the cause, what are two ways to fix it, and which would you pick?",
+    "keyPoints": [
+     "The client and web are on different user-defined networks (net-b versus net-a)",
+     "Docker's DNS only resolves names on networks the container shares",
+     "Fix: `docker network connect net-b web` (or net-a for the client)",
+     "Fix: run the client on net-a, or design both onto one shared network",
+     "Prefer the smallest exposure: connect only the containers that must talk"
+    ],
+    "modelAnswer": "The client is on net-b and web is on net-a. User-defined networks are isolated, and Docker's embedded DNS only answers for names on networks the container belongs to, so the lookup fails with a bad-address error. Fix options: connect web to net-b with `docker network connect net-b web`, or start the client on net-a. In a real design I would put only the containers that need to talk on a shared network and keep everything else separate, rather than connecting everything to everything."
+   },
+   {
+    "id": "s7q2",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "Scenario B: `docker run -d -p 8080:8080 nginx:alpine`, then `curl localhost:8080` returns an empty reply or a reset. What is the most likely cause?",
+    "options": [
+     "nginx crashed on start",
+     "The mapping sends traffic to container port 8080, but nginx listens on port 80 inside the container",
+     "Port 8080 is blocked by macOS",
+     "nginx:alpine cannot be published"
+    ],
+    "answer": 1,
+    "explain": "-p 8080:8080 forwards to port 8080 in the container, where nothing listens, because nginx uses 80. `netstat -ltn` inside the container shows the real port. The fix is -p 8080:80."
+   },
+   {
+    "id": "s7q3",
+    "type": "text",
+    "area": "Linux",
+    "prompt": "Scenario C: a container running as UID 1000 gets 'Permission denied' writing to a new named volume mounted at /data. Explain how you would diagnose it using only id and ls -ld, give the cause in one sentence, and give two fixes with the one you would choose for production.",
+    "keyPoints": [
+     "id shows the process runs as UID 1000",
+     "ls -ld /data shows it is owned by root with mode 755",
+     "UID 1000 counts as others, which have no write bit",
+     "Fix: create and chown the directory in the image, or fix ownership at start-up",
+     "Fix: align the user or UID, or use a different group arrangement or volume options",
+     "Avoid chmod 777 and avoid running as root"
+    ],
+    "modelAnswer": "`id` shows UID 1000 and `ls -ld /data` shows a directory owned by root:root with mode 755. UID 1000 is neither the owner nor in the group, so it falls under others, which only have read and execute, so the write is refused. Fixes: create the directory in the image with the right owner (RUN mkdir and chown to the app user), or fix ownership once at start-up before dropping privileges; or run the container with a UID that matches the volume's owner. For production I would bake the ownership into the image so every deployment behaves the same. chmod 777 and running as root both hide the problem and remove protection."
+   },
+   {
+    "id": "s7q4",
+    "type": "mc",
+    "area": "Docker",
+    "prompt": "Scenario D: `docker stop` takes about 10 seconds and the exit code is 137. Which is the best explanation?",
+    "options": [
+     "The container ran out of memory",
+     "PID 1 is a shell that ignored SIGTERM, so Docker sent SIGKILL after the grace period",
+     "The image was too large",
+     "The volume was read-only"
+    ],
+    "answer": 1,
+    "explain": "The command is `sh -c 'sleep 300; echo finished'`, so sh is PID 1 and has no SIGTERM handler. Docker waits 10 seconds and then sends SIGKILL, hence 137. An out-of-memory kill also gives 137, but it happens when memory runs out, not after exactly the stop grace period. Fixes: `--init`, or a `trap` in the script, or exec'ing a process that handles the signal."
+   },
+   {
+    "id": "s7q5",
+    "type": "text",
+    "area": "Docker",
+    "prompt": "Write a three-sentence stakeholder update for Scenario A, as if it is still happening. Then say what makes it a good update.",
+    "keyPoints": [
+     "Impact stated in plain words (a service cannot reach another)",
+     "What is known and what is being done, without blame",
+     "When the next update will come",
+     "No commands or jargon",
+     "Short and factual"
+    ],
+    "modelAnswer": "Example: 'Since 14:05 the reporting service has been unable to reach the web service, so new reports are not loading; the web service itself is running normally. We have found that the two services were placed on separate networks during this morning's change, and we are reconnecting them now. Next update at 14:30, or sooner if it is fixed.' It works because it opens with the impact in plain words, says what is known and what is being done without blaming anyone, gives a time for the next update, and contains no commands or jargon."
+   }
+  ]
+ }
+]

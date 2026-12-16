@@ -405,21 +405,15 @@
    "authored": true,
    "videos": [
     {
-     "title": "Docker image layers explained",
-     "channel": "search YouTube",
-     "url": "https://www.youtube.com/results?search_query=docker+image+layers+explained+for+beginners",
-     "verified": false
+     "title": "What Are Docker Image Layers? (Beginner Explained)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=YDqNdgUi-5c",
+     "verified": true
     },
     {
-     "title": "Docker images vs containers (TechWorld with Nana)",
-     "channel": "TechWorld with Nana",
-     "url": "https://www.youtube.com/results?search_query=TechWorld+with+Nana+docker+images+vs+containers+layers",
-     "verified": false
-    },
-    {
-     "title": "Docker Zero to Hero playlist (the Dockerfile and image videos)",
-     "channel": "Abhishek Veeramalla",
-     "url": "https://www.youtube.com/watch?v=7JZP345yVjw&list=PLdpzxOOAlwvLjb0vTD9BXLOwwLD_GWCmC",
+     "title": "Docker Build Cache Explained: Speed Up Image Builds in 2026",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=fDksOkFG0J0",
      "verified": true
     }
    ],
@@ -549,22 +543,16 @@
    "authored": true,
    "videos": [
     {
-     "title": "Search: Linux file permissions explained (chmod, chown, rwx)",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=linux+file+permissions+explained+chmod+chown+beginners",
-     "verified": false
+     "title": "Linux Permissions Explained: chmod, chown, sudo and \"Permission Denied\" (Episode 3)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=H8Bppv6pLcg",
+     "verified": true
     },
     {
-     "title": "Search: Linux users, groups, UID and GID explained",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=linux+users+groups+uid+gid+explained+for+beginners",
-     "verified": false
-    },
-    {
-     "title": "Search: Docker container run as non-root user, permission denied on volume",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+run+as+non-root+user+permission+denied+volume",
-     "verified": false
+     "title": "Linux File Permissions Explained: What chmod 755 Means (3 minutes)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=JX2lCWYtydM",
+     "verified": true
     }
    ],
    "lesson": {
@@ -703,22 +691,16 @@
    "authored": true,
    "videos": [
     {
-     "title": "Search: Docker stop SIGTERM SIGKILL graceful shutdown explained",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+stop+sigterm+sigkill+graceful+shutdown+explained",
-     "verified": false
+     "title": "Learn in 5 Minutes: Linux Process Signaling",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=zXZK3xVLyYc",
+     "verified": true
     },
     {
-     "title": "Search: Docker PID 1 problem signal handling tini --init",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+pid+1+signal+handling+tini+init+explained",
-     "verified": false
-    },
-    {
-     "title": "Search: Linux signals explained SIGTERM SIGKILL SIGHUP",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=linux+signals+explained+sigterm+sigkill+sighup+beginners",
-     "verified": false
+     "title": "Linux Process Control: SIGTERM and SIGKILL",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=oB1odKTlJXk",
+     "verified": true
     }
    ],
    "lesson": {
@@ -855,28 +837,10 @@
    "authored": true,
    "videos": [
     {
-     "title": "Search: Docker networking explained bridge host none for beginners",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+networking+explained+bridge+host+none+beginners",
-     "verified": false
-    },
-    {
-     "title": "Search: Docker port mapping -p explained host port container port",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+port+mapping+p+explained+host+port+container+port",
-     "verified": false
-    },
-    {
-     "title": "Search: TCP vs UDP explained simply three-way handshake",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=tcp+vs+udp+explained+simply+three+way+handshake",
-     "verified": false
-    },
-    {
-     "title": "Search: IP address subnet CIDR notation explained",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=ip+address+subnet+cidr+notation+explained+beginners",
-     "verified": false
+     "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+     "verified": true
     }
    ],
    "lesson": {
@@ -1015,22 +979,16 @@
    "authored": true,
    "videos": [
     {
-     "title": "Search: Docker custom bridge network DNS container name resolution",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+user+defined+bridge+network+dns+container+name+resolution",
-     "verified": false
+     "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+     "verified": true
     },
     {
-     "title": "Search: Docker connection refused vs timeout vs could not resolve host",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=connection+refused+vs+timeout+vs+could+not+resolve+host+explained",
-     "verified": false
-    },
-    {
-     "title": "Search: Docker container service listening on localhost 127.0.0.1 vs 0.0.0.0",
-     "channel": "search results",
-     "url": "https://www.youtube.com/results?search_query=docker+container+listening+127.0.0.1+vs+0.0.0.0+explained",
-     "verified": false
+     "title": "#6 Docker Networking Explained",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=FjoF4XBebz4",
+     "verified": true
     }
    ],
    "lesson": {
@@ -1167,7 +1125,20 @@
    "focus": "Troubleshooting",
    "focusCode": "T",
    "authored": true,
-   "videos": [],
+   "videos": [
+    {
+     "title": "EP 14 - Docker Networking Explained: Bridge vs Host vs None (+ Custom Bridge DNS)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=2Jum8Y1dew0",
+     "verified": true
+    },
+    {
+     "title": "Linux Permissions Explained: chmod, chown, sudo and \"Permission Denied\" (Episode 3)",
+     "channel": "",
+     "url": "https://www.youtube.com/watch?v=H8Bppv6pLcg",
+     "verified": true
+    }
+   ],
    "lesson": {
     "objective": "Diagnose four unseen failures using only a repeatable method, then communicate them the way an on-call engineer would: an incident write-up and a stakeholder update.",
     "explain": [

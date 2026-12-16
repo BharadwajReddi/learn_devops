@@ -2,7 +2,7 @@
 // Design: the app page is the only file that MUST be cached; icons etc. are best-effort,
 // and the app is served from the cache first (then refreshed in the background), so a weak
 // or missing connection can never block it from opening.
-const CACHE = 'devops-tracker-399082c99e';
+const CACHE = 'devops-tracker-4e0668892d';
 const EXTRA = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
