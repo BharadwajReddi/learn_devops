@@ -59,6 +59,11 @@ textarea.tasknote{min-height:56px;margin:0 0 12px 28px;width:calc(100% - 28px)}
 .btn.go{background:var(--green);color:#fff}
 .btn.danger{background:var(--red-dim);color:var(--red)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.viddock{position:sticky;top:0;z-index:6;margin:0 0 12px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.viddock[hidden]{display:none}
+#ytBox{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;margin:8px 0}
+#ytBox iframe,#ytTarget{position:absolute;inset:0;width:100%;height:100%;border:0}
+.viddock.min #ytBox{height:0;aspect-ratio:auto;margin:0}
 .vid{display:block;padding:10px 12px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;color:var(--text);text-decoration:none}
 .vid:hover{border-color:var(--blue)}
 .vid b{font-weight:500}
@@ -109,6 +114,7 @@ input[type=number]{width:80px}
     <div class="today-date" id="todayDate"></div>
   </div>
   <div class="tabs" role="tablist" id="tabs"></div>
+  <div id="vidDock" class="viddock" hidden></div>
   <main id="view"></main>
 </div>
 <dialog id="copyDlg">
@@ -399,8 +405,8 @@ const DB = {
     {
      "title": "Docker Tutorial for Beginners [FULL COURSE in 3 Hours]",
      "channel": "TechWorld with Nana",
-     "url": "https://www.youtube.com/results?search_query=TechWorld+with+Nana+Docker+Tutorial+for+Beginners+full+course",
-     "verified": false
+     "url": "https://www.youtube.com/watch?v=3c-iBn73dDE",
+     "verified": true
     }
    ],
    "lesson": {
@@ -4633,10 +4639,45 @@ function gateHTML(){
   if(g.fails) h+=`<p class="small" style="margin-top:8px">Not enough correct. Here is a fresh set.</p>`;
   return h+'</div>';
 }
+function ytParse(url){try{const u=new URL(url),h=u.hostname.replace(/^www\./,'');
+  if(h==='youtu.be')return {v:u.pathname.slice(1)||null,list:u.searchParams.get('list')};
+  if(h==='youtube.com'||h==='m.youtube.com'||h==='youtube-nocookie.com'){
+    if(u.pathname==='/watch')return {v:u.searchParams.get('v'),list:u.searchParams.get('list')};
+    if(u.pathname==='/playlist')return {v:null,list:u.searchParams.get('list')};
+    if(u.pathname.startsWith('/embed/'))return {v:u.pathname.split('/')[2]||null,list:u.searchParams.get('list')};}}catch(e){}return null;}
 function videosHTML(s){
   if(!s.videos||!s.videos.length) return '<p class="muted small">No video for this one: it is a doing session.</p>';
-  return s.videos.map(v=>`<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · ${v.verified?'link checked':'search link'}</div></a>`).join('');
+  const web=location.protocol.startsWith('http'),w=ss(s.id).watched||[];
+  return s.videos.map((v,k)=>{const y=ytParse(v.url||''),key=(y&&(y.v||y.list))||('i'+k);
+    if(y&&(y.v||y.list))return `<div class="vid"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)}${v.verified?' · link checked':''}</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn" data-vid-play="1" data-vid-v="${esc(y.v||'')}" data-vid-l="${esc(y.list||'')}" data-vid-t="${esc(v.title)}">▶ Watch here</button><button class="btn ghost" data-vid-done="${esc(key)}" data-vid-sid="${s.id}">${w.includes(key)?'✓ Watched':'Mark watched'}</button></div></div>`;
+    if(/youtube\.com|youtu\.be/.test(v.url||''))return `<div class="vid"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · no embedded video yet: copy this title to search for it</div></div>`;
+    return `<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · ${v.verified?'link checked':'link'}</div></a>`;}).join('')+(web?'':'<p class="small muted">You opened this as a file or inside a viewer, so YouTube may refuse to play the video (it shows a "configuration error"). If that happens, open the web-app version, or see the README for a one-line local server.</p>');
 }
+/* ---------- embedded video dock: stays put while the page redraws ---------- */
+const Vid={api:null,loading:null};
+function vidNote(s){const e=$('#vidNote');if(e)e.textContent=s;}
+function ytLoad(){
+  if(window.YT&&YT.Player)return Promise.resolve();if(Vid.loading)return Vid.loading;
+  Vid.loading=new Promise((res,rej)=>{window.onYouTubeIframeAPIReady=()=>res();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{Vid.loading=null;rej(new Error('offline'));};document.head.appendChild(s);
+    setTimeout(()=>{if(!(window.YT&&YT.Player)){Vid.loading=null;rej(new Error('timeout'));}},12000);});
+  return Vid.loading;}
+async function vidPlay(v,l,title){
+  const d=$('#vidDock');d.hidden=false;d.classList.remove('min');try{if(Vid.api&&Vid.api.destroy)Vid.api.destroy();}catch(e){}Vid.api=null;
+  d.innerHTML='<div class="row" style="justify-content:space-between;align-items:center;gap:8px"><b class="small" id="vidTitle"></b><span class="row" style="gap:6px"><button class="btn ghost" data-vid-min="1">Smaller</button><button class="btn ghost" data-vid-close="1">Close</button></span></div><div id="ytBox"><div id="ytTarget"></div></div><div id="vidNote" class="small muted"></div><div id="vidHint" class="small muted"></div>';
+  $('#vidTitle').textContent='▶ '+title;
+  const web=location.protocol.startsWith('http');{const hh=$('#vidHint');if(hh)hh.textContent=web?'':'Opened as a file or in a viewer: YouTube may show a "configuration error". If so, use the web-app version (or the local-server tip in the README).';}
+  vidNote('Loading...');
+  try{await ytLoad();}catch(e){vidNote('Could not load the video (are you offline?). Try again when you are online.');return;}
+  const pv={playsinline:1,rel:0};if(web)pv.origin=location.origin;if(l){pv.list=l;pv.listType='playlist';}
+  const o={host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',playerVars:pv,events:{onReady:()=>vidNote(l&&!v?'This is a playlist: pick a video from the playlist button in the player.':''),onError:e=>vidNote('YouTube would not play this video here (code '+(e&&e.data)+'). You can copy the title above and search for it.')}};if(v)o.videoId=v;
+  Vid.api=new YT.Player('ytTarget',o);}
+function vidClose(){try{if(Vid.api&&Vid.api.destroy)Vid.api.destroy();}catch(e){}Vid.api=null;const d=$('#vidDock');d.hidden=true;d.innerHTML='';}
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-vid-play]');if(p){vidPlay(p.dataset.vidV,p.dataset.vidL,p.dataset.vidT);return;}
+  const d=e.target.closest('[data-vid-done]');if(d){const id=+d.dataset.vidSid,r=ss(id),w=new Set(r.watched||[]),k=d.dataset.vidDone;w.has(k)?w.delete(k):w.add(k);r.watched=[...w];touchS(id);save();render();return;}
+  if(e.target.closest('[data-vid-close]')){vidClose();return;}
+  const m=e.target.closest('[data-vid-min]');if(m){const dk=$('#vidDock');dk.classList.toggle('min');m.textContent=dk.classList.contains('min')?'Bigger':'Smaller';}
+});
 function list(items){ return `<ul class="plain">${items.map(x=>`<li>• ${fmt(x)}</li>`).join('')}</ul>`; }
 function hasActivity(id){ const r=state.sessions[id]; return !!(r&&(r.done||(r.notes||'').trim()||Object.values(r.taskNotes||{}).some(x=>x&&x.trim())||Object.keys(r.answers||{}).length)); }
 function todayView(){

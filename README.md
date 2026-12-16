@@ -45,3 +45,8 @@ Review tab: everything you did, with your answers beside the references. Search 
 3. Check that all six files sit at the top level of your GitHub repo (index.html, sw.js, manifest.webmanifest, icon-192.png, icon-512.png, apple-touch-icon.png), not inside a folder.
 4. Then turn on Airplane mode and open the icon again.
 5. Updates arrive on the launch after the next online one. The status panel shows the build id so you can tell which version you are running.
+
+## Videos play inside the app
+Sessions with a real, checked YouTube video or playlist link show a **Watch here** button. The video plays in a dock at the top of the page and keeps playing while you scroll, tick boxes or switch tabs (**Smaller** collapses it, **Close** removes it). **Mark watched** saves it on the session and syncs like your other progress. There are no YouTube links: if a session only has a search phrase, it is shown as plain text that you can copy. Watching here needs the web-app version (GitHub Pages or the home-screen app); YouTube refuses to play inside a page opened as a plain file, so in `devops-streak-tracker.html` the buttons are hidden and it says so. Nothing is loaded from YouTube until you tap Watch.
+
+Right now sessions 1 and 2 have embedded videos (Abhishek Veeramalla's Docker playlist, Christian Lempa, TechHut and TechWorld with Nana's Docker course); sessions 3 to 7 still have search phrases only. New lesson batches should carry verified video IDs so they embed (see `PROJECT-INSTRUCTIONS.md`).

@@ -39,7 +39,8 @@ ul.plain{list-style:none}
 ul.plain li{padding:3px 0}
 .chk{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
 .chk input{margin-top:5px;accent-color:var(--blue)}
-.chk.done span{color:var(--muted);text-decoration:line-through}
+.chk.done span{color:var(--muted)}
+textarea.tasknote{min-height:56px;margin:0 0 12px 28px;width:calc(100% - 28px)}
 .badge{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
 .b-done{background:var(--green-dim);color:var(--green);border-color:transparent}
 .b-next{background:var(--blue-dim);color:var(--blue);border-color:transparent}
@@ -52,6 +53,11 @@ ul.plain li{padding:3px 0}
 .btn.go{background:var(--green);color:#fff}
 .btn.danger{background:var(--red-dim);color:var(--red)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.viddock{position:sticky;top:0;z-index:6;margin:0 0 12px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.viddock[hidden]{display:none}
+#ytBox{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;margin:8px 0}
+#ytBox iframe,#ytTarget{position:absolute;inset:0;width:100%;height:100%;border:0}
+.viddock.min #ytBox{height:0;aspect-ratio:auto;margin:0}
 .vid{display:block;padding:10px 12px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;color:var(--text);text-decoration:none}
 .vid:hover{border-color:var(--blue)}
 .vid b{font-weight:500}
@@ -102,6 +108,7 @@ input[type=number]{width:80px}
     <div class="today-date" id="todayDate"></div>
   </div>
   <div class="tabs" role="tablist" id="tabs"></div>
+  <div id="vidDock" class="viddock" hidden></div>
   <main id="view"></main>
 </div>
 <dialog id="copyDlg">
@@ -392,8 +399,8 @@ const DB = {
     {
      "title": "Docker Tutorial for Beginners [FULL COURSE in 3 Hours]",
      "channel": "TechWorld with Nana",
-     "url": "https://www.youtube.com/results?search_query=TechWorld+with+Nana+Docker+Tutorial+for+Beginners+full+course",
-     "verified": false
+     "url": "https://www.youtube.com/watch?v=3c-iBn73dDE",
+     "verified": true
     }
    ],
    "lesson": {
@@ -4540,6 +4547,7 @@ function completeSession(id){
   state.lastDate=t; state.best=Math.max(state.best,state.streak); touchStreak();
   state.history.unshift({date:t,label:`Completed session ${id}: ${getS(id).title}`});
   save(); toast('Session complete'); render();
+  if(noteOn()) pushNotes(id).then(r=>{ if(r.error) toast('Notes push failed: '+r.error); else if(r.n) toast('Session complete. Notes pushed to GitHub.'); });
 }
 function useFreeze(){
   const t=todayStr(); if(state.freezes<=0||state.lastDate===t) return;
@@ -4625,12 +4633,47 @@ function gateHTML(){
   if(g.fails) h+=`<p class="small" style="margin-top:8px">Not enough correct. Here is a fresh set.</p>`;
   return h+'</div>';
 }
+function ytParse(url){try{const u=new URL(url),h=u.hostname.replace(/^www\./,'');
+  if(h==='youtu.be')return {v:u.pathname.slice(1)||null,list:u.searchParams.get('list')};
+  if(h==='youtube.com'||h==='m.youtube.com'||h==='youtube-nocookie.com'){
+    if(u.pathname==='/watch')return {v:u.searchParams.get('v'),list:u.searchParams.get('list')};
+    if(u.pathname==='/playlist')return {v:null,list:u.searchParams.get('list')};
+    if(u.pathname.startsWith('/embed/'))return {v:u.pathname.split('/')[2]||null,list:u.searchParams.get('list')};}}catch(e){}return null;}
 function videosHTML(s){
   if(!s.videos||!s.videos.length) return '<p class="muted small">No video for this one: it is a doing session.</p>';
-  return s.videos.map(v=>`<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · ${v.verified?'link checked':'search link'}</div></a>`).join('');
+  const web=location.protocol.startsWith('http'),w=ss(s.id).watched||[];
+  return s.videos.map((v,k)=>{const y=ytParse(v.url||''),key=(y&&(y.v||y.list))||('i'+k);
+    if(y&&(y.v||y.list))return `<div class="vid"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)}${v.verified?' · link checked':''}</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn" data-vid-play="1" data-vid-v="${esc(y.v||'')}" data-vid-l="${esc(y.list||'')}" data-vid-t="${esc(v.title)}">▶ Watch here</button><button class="btn ghost" data-vid-done="${esc(key)}" data-vid-sid="${s.id}">${w.includes(key)?'✓ Watched':'Mark watched'}</button></div></div>`;
+    if(/youtube\.com|youtu\.be/.test(v.url||''))return `<div class="vid"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · no embedded video yet: copy this title to search for it</div></div>`;
+    return `<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(v.title)}</b><div class="small muted">${esc(v.channel)} · ${v.verified?'link checked':'link'}</div></a>`;}).join('')+(web?'':'<p class="small muted">You opened this as a file or inside a viewer, so YouTube may refuse to play the video (it shows a "configuration error"). If that happens, open the web-app version, or see the README for a one-line local server.</p>');
 }
+/* ---------- embedded video dock: stays put while the page redraws ---------- */
+const Vid={api:null,loading:null};
+function vidNote(s){const e=$('#vidNote');if(e)e.textContent=s;}
+function ytLoad(){
+  if(window.YT&&YT.Player)return Promise.resolve();if(Vid.loading)return Vid.loading;
+  Vid.loading=new Promise((res,rej)=>{window.onYouTubeIframeAPIReady=()=>res();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{Vid.loading=null;rej(new Error('offline'));};document.head.appendChild(s);
+    setTimeout(()=>{if(!(window.YT&&YT.Player)){Vid.loading=null;rej(new Error('timeout'));}},12000);});
+  return Vid.loading;}
+async function vidPlay(v,l,title){
+  const d=$('#vidDock');d.hidden=false;d.classList.remove('min');try{if(Vid.api&&Vid.api.destroy)Vid.api.destroy();}catch(e){}Vid.api=null;
+  d.innerHTML='<div class="row" style="justify-content:space-between;align-items:center;gap:8px"><b class="small" id="vidTitle"></b><span class="row" style="gap:6px"><button class="btn ghost" data-vid-min="1">Smaller</button><button class="btn ghost" data-vid-close="1">Close</button></span></div><div id="ytBox"><div id="ytTarget"></div></div><div id="vidNote" class="small muted"></div><div id="vidHint" class="small muted"></div>';
+  $('#vidTitle').textContent='▶ '+title;
+  const web=location.protocol.startsWith('http');{const hh=$('#vidHint');if(hh)hh.textContent=web?'':'Opened as a file or in a viewer: YouTube may show a "configuration error". If so, use the web-app version (or the local-server tip in the README).';}
+  vidNote('Loading...');
+  try{await ytLoad();}catch(e){vidNote('Could not load the video (are you offline?). Try again when you are online.');return;}
+  const pv={playsinline:1,rel:0};if(web)pv.origin=location.origin;if(l){pv.list=l;pv.listType='playlist';}
+  const o={host:'https://www.youtube-nocookie.com',width:'100%',height:'100%',playerVars:pv,events:{onReady:()=>vidNote(l&&!v?'This is a playlist: pick a video from the playlist button in the player.':''),onError:e=>vidNote('YouTube would not play this video here (code '+(e&&e.data)+'). You can copy the title above and search for it.')}};if(v)o.videoId=v;
+  Vid.api=new YT.Player('ytTarget',o);}
+function vidClose(){try{if(Vid.api&&Vid.api.destroy)Vid.api.destroy();}catch(e){}Vid.api=null;const d=$('#vidDock');d.hidden=true;d.innerHTML='';}
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-vid-play]');if(p){vidPlay(p.dataset.vidV,p.dataset.vidL,p.dataset.vidT);return;}
+  const d=e.target.closest('[data-vid-done]');if(d){const id=+d.dataset.vidSid,r=ss(id),w=new Set(r.watched||[]),k=d.dataset.vidDone;w.has(k)?w.delete(k):w.add(k);r.watched=[...w];touchS(id);save();render();return;}
+  if(e.target.closest('[data-vid-close]')){vidClose();return;}
+  const m=e.target.closest('[data-vid-min]');if(m){const dk=$('#vidDock');dk.classList.toggle('min');m.textContent=dk.classList.contains('min')?'Bigger':'Smaller';}
+});
 function list(items){ return `<ul class="plain">${items.map(x=>`<li>• ${fmt(x)}</li>`).join('')}</ul>`; }
-function hasActivity(id){ const r=state.sessions[id]; return !!(r&&(r.done||(r.notes||'').trim()||Object.keys(r.answers||{}).length)); }
+function hasActivity(id){ const r=state.sessions[id]; return !!(r&&(r.done||(r.notes||'').trim()||Object.values(r.taskNotes||{}).some(x=>x&&x.trim())||Object.keys(r.answers||{}).length)); }
 function todayView(){
   const id = state.selected || nextId(); const s=getS(id), r=ss(id);
   let h = heroHTML()+gateHTML();
@@ -4647,20 +4690,21 @@ function todayView(){
     h+=`<div class="card"><h2>Objective</h2><p>${fmt(L.objective)}</p><h2>Explanation</h2>${L.explain.map(p=>`<p>${fmt(p)}</p>`).join('')}`;
     if(L.diagram) h+=`<pre>${esc(L.diagram)}</pre>`;
     h+=`<h2>Where this shows up in real work</h2><p>${fmt(L.realWork)}</p></div>`;
-    h+=`<div class="card"><h2>Hands-on tasks</h2>`;
-    L.tasks.forEach((t,i)=>{ h+=`<label class="chk ${r.checks[i]?'done':''}"><input type="checkbox" data-task="${i}" ${r.checks[i]?'checked':''}><span>${fmt(t)}</span></label>`; });
-    h+=`<p class="small muted" style="margin-top:8px">${Object.values(r.checks).filter(Boolean).length} of ${L.tasks.length} tasks ticked</p>
-        <h2>What you should observe</h2><p>${fmt(L.expected)}</p>
+    h+=`<div class="card"><h2>Hands-on tasks</h2><p class="small muted" style="margin-bottom:6px">Tick each task and write your notes right under it: prediction, what actually happened, what you learned. They are saved automatically and become your session notes file.</p>`;
+    L.tasks.forEach((t,i)=>{ h+=`<label class="chk ${r.checks[i]?'done':''}"><input type="checkbox" data-task="${i}" ${r.checks[i]?'checked':''}><span>${fmt(t)}</span></label><textarea class="ans tasknote" data-tasknote="${i}" rows="2" aria-label="Notes for task ${i+1}" placeholder="Notes for task ${i+1}">${esc((r.taskNotes||{})[i]||'')}</textarea>`; });
+    h+=`<p class="small muted" style="margin-top:4px">${Object.values(r.checks).filter(Boolean).length} of ${L.tasks.length} tasks ticked</p>
+        <h2>General notes for this session</h2><textarea class="ans" data-notes="1" style="min-height:90px" placeholder="Anything else: summary in your own words, what to revisit.">${esc(r.notes||'')}</textarea></div>`;
+    h+=`<div class="card"><h2>What you should observe</h2><p>${fmt(L.expected)}</p>
         <h2>Common failure modes</h2>${list(L.failureModes)}
         <h2>Troubleshooting questions</h2>${list(L.troubleshooting)}
         <h2>Completion criteria</h2>${list(L.completion)}
         <h2>Cleanup</h2><pre>${esc(L.cleanup.join('\n'))}</pre>
         <h2>Evidence to commit</h2><p>${fmt(L.evidence)}</p></div>`;
-    h+=`<div class="card"><h2>Your notes (saved on this device, synced if connected)</h2><textarea class="ans" data-notes="1" style="min-height:140px" placeholder="Predictions, actual results, explanations in your own words. This is your notes.md.">${esc(r.notes||'')}</textarea></div>`;
     if(s.quiz.length){
       h+=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Quiz</h2><button class="btn ghost" data-go="copyquiz">Copy quiz for Claude</button></div><p class="small muted" style="margin:6px 0 14px">Answers are revealed only after you answer each question.</p>${renderQuiz('s'+id)}</div>`;
     }
   }
+  if(s.authored) h+=`<div class="card"><h2>Session notes file</h2><p class="small muted">Your task notes, general notes and quiz answers combined into one Markdown file (<code>session-${String(id).padStart(3,'0')}.md</code>). Reference answers only appear for questions you have answered.</p><div class="row"><button class="btn ghost" data-go="notes-copy">Copy as .md</button><button class="btn ghost" data-go="notes-dl">Download .md</button>${noteOn()?'<button class="btn" data-go="notes-push">Push to GitHub</button>':''}</div></div>`;
   const canDone = !s.authored || !s.quiz.length || quizDone('s'+id);
   h+=`<div class="card row" style="justify-content:space-between"><div class="row"><label class="small muted">Minutes spent <input type="number" min="0" max="600" value="${r.minutes||''}" data-minutes="1"></label></div>
       ${r.done?'<span class="badge b-done">Completed</span>':`<button class="btn go" data-go="complete" ${canDone?'':'disabled'}>${canDone?'Complete session':'Answer all quiz questions to complete'}</button>`}</div>`;
@@ -4686,7 +4730,7 @@ function haystack(id){
   if(s.lesson){ const L=s.lesson; lesson.push(L.objective,...L.explain,L.realWork,L.expected,...L.tasks,...L.failureModes,...L.troubleshooting); }
   (s.quiz||[]).forEach(q=>lesson.push(q.prompt));
   const answers=Object.values(r.answers||{}).map(a=>a.value==null?'':String(a.value)).join('\n');
-  return {lesson:lesson.join('\n').toLowerCase(),notes:(r.notes||'').toLowerCase(),answers:answers.toLowerCase()};
+  return {lesson:lesson.join('\n').toLowerCase(),notes:((r.notes||'')+'\n'+Object.values(r.taskNotes||{}).join('\n')).toLowerCase(),answers:answers.toLowerCase()};
 }
 function reviewListHTML(){
   const q=searchQ.trim().toLowerCase(); let rows=[];
@@ -4726,7 +4770,8 @@ function reviewView(){
   const L=s.lesson;
   h+=`<div class="card"><h2>Objective</h2><p>${fmt(L.objective)}</p><details><summary>Re-read the explanation</summary>${L.explain.map(p=>`<p>${fmt(p)}</p>`).join('')}${L.diagram?`<pre>${esc(L.diagram)}</pre>`:''}</details>
     <details><summary>Cleanup commands and evidence to keep</summary><pre>${esc(L.cleanup.join('\n'))}</pre><p>${fmt(L.evidence)}</p></details></div>`;
-  h+=`<div class="card"><h2>Your notes</h2>${(r.notes||'').trim()?`<pre class="wrap">${esc(r.notes)}</pre>`:'<p class="muted small">No notes written for this session.</p>'}</div>`;
+  const tn=(L.tasks||[]).map((tk,i)=>({tk,i,n:((r.taskNotes||{})[i]||'').trim(),c:!!(r.checks||{})[i]}));
+  h+=`<div class="card"><h2>Your task notes</h2>${tn.some(x=>x.n||x.c)?tn.map(x=>`<div style="margin-bottom:10px"><div class="small">${x.c?'✓':'○'} <b>Task ${x.i+1}</b> ${fmt(x.tk)}</div>${x.n?`<pre class="wrap">${esc(x.n)}</pre>`:''}</div>`).join(''):'<p class="muted small">No task notes written.</p>'}<h2>General notes</h2>${(r.notes||'').trim()?`<pre class="wrap">${esc(r.notes)}</pre>`:'<p class="muted small">No general notes.</p>'}</div>`;
   if((s.quiz||[]).length) h+=`<div class="card"><h2>Quiz: your answers and the reference</h2>${s.quiz.map((q,i)=>reviewQ('s'+id,q,i)).join('')}</div>`;
   return h;
 }
@@ -4759,6 +4804,19 @@ function syncCardHTML(){
     </ol>
     <p class="small muted" style="margin-top:8px">The token stays in this browser only and is never included in backups. A secret gist is unlisted, not private: anyone with its address can read it, so keep confidential work details out of your notes.</p></details></div>`;
 }
+function notesCardHTML(){
+  const c=ncfg(), on=noteOn(), n=DB.sessions.filter(s=>hasActivity(s.id)&&getS(s.id).authored).length;
+  return `<div class="card"><h2>Session notes files</h2><p class="small muted">One Markdown file per session (<code>session-004.md</code>) holds your task notes, general notes and quiz answers. ${n} session(s) have notes so far.</p>
+   <div class="row"><button class="btn" data-go="notes-all">Download all notes (one file)</button></div>
+   <details><summary>Push notes to a GitHub repo (optional)</summary>
+    <p id="notesStatus" class="small ${c.error?'err-text':'muted'}" style="margin-top:8px">${esc(c.error?('Last push failed: '+c.error):on?(c.last?'Last pushed '+new Date(c.last).toLocaleString():'Connected. Nothing pushed yet.'):'Not set up.')}</p>
+    <div class="field"><label>Repository (owner/name, ideally private)</label><input type="text" id="nRepo" value="${esc(c.repo)}" placeholder="your-username/devops-learning-notes" autocomplete="off"></div>
+    <div class="field"><label>Folder in the repo</label><input type="text" id="nFolder" value="${esc(c.folder)}" autocomplete="off"></div>
+    <div class="field"><label>GitHub token (Contents permission, this repo only)</label><input type="password" id="nToken" autocomplete="off" placeholder="${on?'saved on this device':'paste token'}"></div>
+    <div class="row"><button class="btn" data-go="notes-save">Save settings</button><button class="btn ghost" data-go="notes-pushall" ${on?'':'disabled'}>Push all changed notes</button><button class="btn danger" data-go="notes-off" ${on?'':'disabled'}>Disconnect</button></div>
+    <ol class="small" style="margin:10px 0 0 18px;line-height:1.7"><li>On GitHub create a new repository, for example <code>devops-learning-notes</code>, and make it <b>private</b>.</li><li>Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token. Under Repository access choose <b>Only select repositories</b> and pick that repo. Under Repository permissions set <b>Contents</b> to Read and write. (GitHub's screens change, so adapt as needed.)</li><li>Paste the repo name and token above and press Save. Notes are pushed when you complete a session, or press Push.</li></ol>
+    <p class="small muted" style="margin-top:6px">The files in this folder are generated from the app each time, so edit notes in the app, not on GitHub, or your edits are overwritten. Keep code you write (Dockerfiles, scripts) in a separate folder of your own.</p></details></div>`;
+}
 function progressView(){
   const done=DB.sessions.filter(s=>state.sessions[s.id]&&state.sessions[s.id].done).length;
   const mins=Object.values(state.sessions).reduce((a,r)=>a+(+r.minutes||0),0);
@@ -4766,10 +4824,12 @@ function progressView(){
   let h=heroHTML()+gateHTML();
   h+=`<div class="card"><h2>Summary</h2><div class="grid2"><div>Sessions done: <b>${done}</b> of ${DB.sessions.length}</div><div>Minutes logged: <b>${mins}</b></div><div>Best streak: <b>${state.best}</b></div><div>Lessons available: <b>${authored}</b></div></div>
    <div class="bar" style="margin-top:12px"><i style="width:${done/DB.sessions.length*100}%"></i></div></div>`;
+  h+=offlineCardHTML();
   h+=syncCardHTML();
   h+=`<div class="card"><h2>Weekly lessons from Claude</h2><p class="small muted">Load the weekly JSON file Claude gives you, or paste it. It is stored on this device and, if sync is on, shared to your other devices. It never touches your progress.</p>
    <textarea class="ans" id="lessonJson" placeholder='Paste the JSON here (a single session, a list of sessions, or the whole database)'></textarea>
    <div class="row"><button class="btn" data-go="import">Merge pasted JSON</button><label class="btn ghost" style="cursor:pointer">Load .json file<input type="file" accept=".json,application/json" id="impLessons" hidden></label><button class="btn ghost" data-go="ask">Copy next-week request for Claude</button><button class="btn ghost" data-go="schema">Copy lesson schema</button></div></div>`;
+  h+=notesCardHTML();
   h+=`<div class="card"><h2>Start date</h2><p class="small muted">Day 1 is this date. Planned dates shift with it.</p><input type="date" id="startDate" value="${state.start}" style="max-width:200px"></div>`;
   h+=`<div class="card"><h2>Backup and restore</h2><p class="small muted">A safety copy of your progress and any lessons loaded after this app was built. The sync token is never included.</p>
    <div class="row"><button class="btn" data-go="export">Export backup (.json)</button><label class="btn ghost" style="cursor:pointer">Import backup<input type="file" accept=".json,application/json" id="impBackup" hidden></label><button class="btn ghost" data-go="report">Copy progress report for Claude</button></div></div>`;
@@ -4781,6 +4841,7 @@ function render(){
   $('#todayDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab" role="tab" aria-selected="${state.tab===k}" data-tab="${k}">${l}</button>`).join('');
   const v=$('#view'); v.innerHTML = state.tab==='plan'?planView():state.tab==='review'?reviewView():state.tab==='diag'?diagView():state.tab==='progress'?progressView():todayView();
+  if(state.tab==='progress') fillOffline();
 }
 
 /* ---------- import / export ---------- */
@@ -4815,6 +4876,87 @@ function nextWeekRequest(){
   return `Please write Sessions ${first} to ${last} of my DevOps course as ONE JSON array in exactly the schema below, delivered as a downloadable .json file if you can (otherwise a single code block).\nFollow my tutor brief: tasks without full solutions, a Docker/local-only lab, a 5-question quiz mixing mc and text (more written than multiple choice), troubleshooting emphasis, predictions before commands, and only verified YouTube links (otherwise search links). My machine: Mac, Apple M3 Pro, Docker 29.6.2. Tailor the week to my progress report below.\n\nSessions:\n${lines}\n\nSchema:\n${SCHEMA_HINT}\n\n${progressReport()}`;
 }
 
+
+/* ---------- session notes (.md) and optional push to a GitHub notes repo ---------- */
+const NOTES_KEY='devops_notes_v1';
+const noteName=id=>`session-${String(id).padStart(3,'0')}.md`;
+function sessionMarkdown(id){
+  const s=getS(id), r=state.sessions[id]||{}, L=s.lesson, st=(state.sessions[id]||{}).answers||{};
+  const o=[`# Session ${id}: ${s.title}`,'',`- Planned date: ${plannedDate(id)}`,`- Completed: ${r.done?(r.doneDate||'yes'):'not yet'}`,`- Minutes: ${r.minutes||'n/a'}`,`- Month ${s.month} · ${s.focus}`,''];
+  if(L){ o.push('## Objective','',L.objective,'','## Hands-on tasks','');
+    L.tasks.forEach((tk,i)=>{ o.push(`### [${(r.checks||{})[i]?'x':' '}] Task ${i+1}`,'',tk,'');
+      const n=((r.taskNotes||{})[i]||'').trim(); o.push(n?`**My notes:**\n\n${n}`:'*No notes.*',''); });
+  }
+  o.push('## General notes','',(r.notes||'').trim()||'*No general notes.*','');
+  const qs=s.quiz||[];
+  if(qs.length){ o.push('## Quiz','');
+    qs.forEach((q,i)=>{ const a=st[q.id]||{}; o.push(`### Q${i+1} [${q.area||''}] (${q.type})`,'',q.prompt,'');
+      if(q.code) o.push('```',q.code,'```','');
+      if(q.type==='mc'){ o.push(a.value!=null?`**My answer:** ${'ABCD'[a.value]}. ${q.options[a.value]}`:'**My answer:** *not answered*'); if(a.checked) o.push('',`**Result:** ${a.value===q.answer?'correct':'incorrect'}. Correct answer: ${'ABCD'[q.answer]}. ${q.options[q.answer]}`,'',`*${q.explain}*`); }
+      else { o.push('**My answer:**','',a.value?a.value:'*not answered*'); if(a.checked){ const k=a.kp||[]; o.push('',`**Self-check:** covered ${k.filter(Boolean).length} of ${q.keyPoints.length} reference points`,'',...q.keyPoints.map((p,j)=>`- [${k[j]?'x':' '}] ${p}`),'','**Reference answer:**','',q.modelAnswer); } }
+      o.push(''); }); }
+  if(L) o.push('## Evidence to commit','',L.evidence,'');
+  return o.join('\n');
+}
+function ncfg(){ const d={token:'',repo:'',folder:'notes',apiBase:'https://api.github.com',pushed:{},error:null,last:0}; try{ return Object.assign(d,JSON.parse(localStorage.getItem(NOTES_KEY)||'{}')); }catch(e){ return d; } }
+function nsave(c){ try{ localStorage.setItem(NOTES_KEY,JSON.stringify(c)); }catch(e){} }
+const noteOn=()=>{ const c=ncfg(); return !!(c.token&&c.repo); };
+const hashStr=s=>{ let h=5381; for(let i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))|0; return String(h); };
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+async function ghReq(method,path,body){
+  const c=ncfg();
+  const r=await fetch(c.apiBase+path,{method,headers:Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+c.token,'X-GitHub-Api-Version':'2022-11-28'},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
+  if(r.status===404&&method==='GET') return null;
+  if(!r.ok){ let t=''; try{ t=(await r.text()).slice(0,140); }catch(e){} throw new Error(`GitHub said ${r.status}${r.status===401?' (token invalid or expired)':r.status===403?' (token lacks Contents write permission for this repo)':r.status===404?' (repo not found, or the token cannot see it)':''} ${t}`); }
+  return r.json();
+}
+let pushing=false;
+async function pushNotes(onlyId){
+  const c=ncfg(); if(!c.token||!c.repo) return {n:0,error:'Notes repo is not set up.'};
+  if(!navigator.onLine) return {n:0,error:'Offline.'};
+  if(pushing) return {n:0,error:'Already pushing.'};
+  pushing=true; let n=0;
+  const ids=onlyId?[onlyId]:DB.sessions.filter(s=>hasActivity(s.id)&&getS(s.id).authored).map(s=>s.id);
+  try{
+    for(const id of ids){
+      const md=sessionMarkdown(id), h=hashStr(md); if(c.pushed[id]===h) continue;
+      const path=`${c.folder.replace(/^\/+|\/+$/g,'')}/${noteName(id)}`;
+      const cur=await ghReq('GET',`/repos/${c.repo}/contents/${path}`);
+      await ghReq('PUT',`/repos/${c.repo}/contents/${path}`,Object.assign({message:`Update notes for session ${id}`,content:b64(md)},cur&&cur.sha?{sha:cur.sha}:{}));
+      c.pushed[id]=h; n++; nsave(c);
+    }
+    c.error=null; c.last=Date.now();
+  }catch(e){ c.error=e.message; }
+  finally{ pushing=false; }
+  nsave(c); return {n,error:c.error};
+}
+function downloadText(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type||'text/markdown'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+function allNotesMarkdown(){ return DB.sessions.filter(s=>hasActivity(s.id)&&getS(s.id).authored).map(s=>sessionMarkdown(s.id)).join('\n\n---\n\n'); }
+
+
+/* ---------- app and offline status ---------- */
+const BUILD='f83edd6';
+async function offlineReport(){
+  const L=['Build: '+BUILD];
+  const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  L.push('Opened as: '+(standalone?'home-screen app':'browser tab'));
+  L.push('Network now: '+(navigator.onLine?'online':'offline'));
+  if(!location.protocol.startsWith('http')){L.push('This copy was opened as a local file, so offline install does not apply.');return {text:L.join('\n'),ready:false};}
+  if(!('serviceWorker' in navigator)){L.push('Service workers: not supported in this browser.');return {text:L.join('\n'),ready:false};}
+  let reg=null;try{reg=await navigator.serviceWorker.getRegistration();}catch(e){}
+  L.push('Service worker: '+(reg?(reg.active?'active':reg.installing?'installing':reg.waiting?'waiting':'unknown'):'not registered'));
+  L.push('Controlling this page: '+(navigator.serviceWorker.controller?'yes':'no'));
+  let n=0,hasIndex=false;
+  try{for(const k of await caches.keys()){const c=await caches.open(k);const ks=await c.keys();n+=ks.length;if(ks.some(r=>/index\.html$/.test(new URL(r.url).pathname)))hasIndex=true;}}catch(e){}
+  L.push('Files saved for offline: '+n+(hasIndex?' (app page included)':' (app page MISSING)'));
+  const ready=!!(reg&&reg.active&&hasIndex);
+  L.push(ready?'RESULT: ready. You can go offline now.':'RESULT: not ready yet. Stay online, reload, wait 10 seconds, then press Check again.');
+  return {text:L.join('\n'),ready};
+}
+async function fillOffline(){const el=$('#offlineOut');if(!el)return;const r=await offlineReport();el.textContent=r.text;}
+async function resetOffline(){try{const regs=await navigator.serviceWorker.getRegistrations();for(const r of regs)await r.unregister();for(const k of await caches.keys())await caches.delete(k);}catch(e){}location.reload();}
+function offlineCardHTML(){return `<div class="card"><h2>App and offline status</h2><p class="small muted">Open this on your phone while online, then press Check. If it says ready, going offline will work.</p><pre id="offlineOut" style="white-space:pre-wrap;font-family:var(--mono);font-size:12.5px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 12px;margin:8px 0">Checking...</pre><div class="row"><button class="btn" data-go="off-check">Check again</button><button class="btn ghost" data-go="off-reset">Reset offline copy</button></div></div>`;}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]'); if(tab){ state.tab=tab.dataset.tab; if(state.tab!=='review') state.reviewId=null; save(false); render(); window.scrollTo(0,0); return; }
@@ -4840,6 +4982,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.matches('[data-tasknote]')){ const id=state.selected||nextId(); const r=ss(id); (r.taskNotes=r.taskNotes||{})[t.dataset.tasknote]=t.value; touchS(id); save(); return; }
   if(t.matches('[data-notes]')){ const id=state.selected||nextId(); ss(id).notes=t.value; touchS(id); save(); return; }
   if(t.matches('#searchBox')){ searchQ=t.value; const el=$('#reviewList'); if(el) el.innerHTML=reviewListHTML(); return; }
   if(t.matches('textarea[data-act=txt]')){ const qEl=t.closest('.q'); const scope=qEl.dataset.scope; const q=findQ(scope,qEl.dataset.q); const st=store(scope); (st[q.id]=st[q.id]||{}).value=t.value; touchScope(scope); save(); }
@@ -4866,6 +5009,15 @@ async function handleGo(a,el){
   else if(a==='copydiag') copyText(quizMarkdown('diag','Diagnostic assessment'));
   else if(a==='report') copyText(progressReport());
   else if(a==='export') download(`devops-learning-backup-${todayStr()}.json`,JSON.stringify({app:'devops-tracker',v:3,exported:new Date().toISOString(),state,lessons:Object.values(LESSONS)},null,1));
+  else if(a==='off-check'){await fillOffline();toast('Checked');}
+  else if(a==='off-reset'){if(confirm('Clear the offline copy and reload? You must be online. Your progress is not affected.'))resetOffline();}
+  else if(a==='notes-copy') copyText(sessionMarkdown(id));
+  else if(a==='notes-dl') downloadText(noteName(id),sessionMarkdown(id));
+  else if(a==='notes-all') downloadText('devops-notes-all.md',allNotesMarkdown());
+  else if(a==='notes-push'){ const r=await pushNotes(id); toast(r.error?('Push failed: '+r.error):r.n?'Notes pushed to GitHub':'Already up to date'); }
+  else if(a==='notes-pushall'){ const r=await pushNotes(); toast(r.error?('Push failed: '+r.error):`${r.n} file(s) pushed`); render(); }
+  else if(a==='notes-save'){ const c=ncfg(); const tok=$('#nToken').value.trim(); if(tok) c.token=tok; c.repo=$('#nRepo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/+$/,''); c.folder=($('#nFolder').value.trim()||'notes'); if(!c.token||!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) return toast('Enter the repo as owner/name and paste a token.'); c.pushed={}; c.error=null; nsave(c); $('#nToken').value=''; toast('Saved. Pushing notes...'); const r=await pushNotes(); toast(r.error?('Push failed: '+r.error):`${r.n} file(s) pushed`); render(); }
+  else if(a==='notes-off'){ if(confirm('Remove the notes repo settings and token from this device?')){ nsave({token:'',repo:'',folder:'notes',apiBase:'https://api.github.com',pushed:{},error:null,last:0}); render(); } }
   else if(a==='goimport'){ state.tab='progress'; save(false); render(); }
   else if(a==='schema') copyText(SCHEMA_HINT);
   else if(a==='ask') copyText(nextWeekRequest());
